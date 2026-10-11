@@ -79,7 +79,7 @@ export function parseSpeech(raw: string): SpeechResult {
   text = text.replace(/([+\-*/×÷^%()=])/g, " $1 ").replace(/×/g, "*").replace(/÷/g, "/");
   for (const [re, rep] of PHRASES) text = text.replace(re, rep);
 
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = text.split(/\s+/).filter(Boolean) as string[] & { [k: number]: string };
   const out: string[] = [];
   const unknown: string[] = [];
   let i = 0;
