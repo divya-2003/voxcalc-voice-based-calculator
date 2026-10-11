@@ -53,10 +53,10 @@ export function cleanText(raw: string): string {
 function wordsToNumber(words: string[]): number {
   let total = 0, current = 0;
   for (const w of words) {
-    if (w in UNITS) current += UNITS[w];
-    else if (w in TENS) current += TENS[w];
+    if (w in UNITS) current += UNITS[w]!;
+    else if (w in TENS) current += TENS[w]!;
     else if (w === "hundred") current = (current || 1) * 100;
-    else if (w in SCALES) { total += (current || 1) * SCALES[w]; current = 0; }
+    else if (w in SCALES) { total += (current || 1) * SCALES[w]!; current = 0; }
   }
   return total + current;
 }
@@ -79,7 +79,8 @@ export function parseSpeech(raw: string): SpeechResult {
   text = text.replace(/([+\-*/×÷^%()=])/g, " $1 ").replace(/×/g, "*").replace(/÷/g, "/");
   for (const [re, rep] of PHRASES) text = text.replace(re, rep);
 
-  const words = text.split(/\s+/).filter(Boolean) as string[] & { [k: number]: string };
+  const words: string[] = text.split(/\s+/).filter(Boolean);
+  const W = (k: number): string => words[k] ?? "";
   const out: string[] = [];
   const unknown: string[] = [];
   let i = 0;

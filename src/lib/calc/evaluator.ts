@@ -15,11 +15,11 @@ export function tokenize(input: string): Tok[] {
   const out: Tok[] = [];
   let i = 0;
   while (i < s.length) {
-    const c = s[i];
+    const c = s[i]!;
     if (/\s/.test(c)) { i++; continue; }
     if (/[0-9.]/.test(c)) {
       let j = i;
-      while (j < s.length && /[0-9.]/.test(s[j])) j++;
+      while (j < s.length && /[0-9.]/.test(s[j]!)) j++;
       const raw = s.slice(i, j);
       if ((raw.match(/\./g) || []).length > 1 || raw === ".") throw new CalcError("Invalid number");
       out.push({ t: "num", v: parseFloat(raw) });
@@ -103,7 +103,7 @@ export function evaluate(input: string): number {
 
   const result = expr();
   if (p < toks.length) {
-    const t = toks[p];
+    const t = toks[p]!;
     throw new CalcError(t.t === "rp" ? "Unmatched parentheses" : "Invalid expression");
   }
   if (!Number.isFinite(result)) throw new CalcError("Result is too large");
