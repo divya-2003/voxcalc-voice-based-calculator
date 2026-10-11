@@ -1,0 +1,47 @@
+import { describe, it, expect } from "vitest";
+import { evaluate, formatNumber } from "@/lib/calc/evaluator";
+import { parseSpeech } from "@/lib/calc/speech";
+
+const ev = (s: string) => formatNumber(evaluate(s));
+
+describe("evaluator", () => {
+  it("precedence", () => expect(ev("2+3*4")).toBe("14"));
+  it("parens", () => expect(ev("(2+3)*4")).toBe("20"));
+  it("power right-assoc and unary", () => { expect(ev("2^3^2")).toBe("512"); expect(ev("-2^2")).toBe("-4"); });
+  it("percent", () => { expect(ev("200*10%")).toBe("20"); expect(ev("50%")).toBe("0.5"); });
+  it("sqrt", () => expect(ev("sqrt(16)")).toBe("4"));
+  it("float cleanup", () => expect(ev("0.1+0.2")).toBe("0.3"));
+  it("negative zero", () => expect(ev("-0")).toBe("0"));
+  it("errors", () => {
+    expect(() => evaluate("5/0")).toThrow("Cannot divide by zero");
+    expect(() => evaluate("(2+3")).toThrow("Unmatched parentheses");
+    expect(() => evaluate("2+")).toThrow("Incomplete expression");
+  });
+});
+
+const exp = (s: string) => { const r = parseSpeech(s); return r.kind === "expression" ? r.expression : r.kind; };
+
+describe("speech", () => {
+  it("compound", () => expect(exp("twenty-five plus three")).toBe("25+3"));
+  it("hundreds", () => expect(exp("one hundred and five")).toBe("105"));
+  it("thousands", () => expect(exp("two thousand five hundred")).toBe("2500"));
+  it("decimals", () => expect(exp("three point five times two")).toBe("3.5*2"));
+  it("negative", () => expect(exp("negative five plus 2")).toBe("-5+2"));
+  it("ops", () => {
+    expect(exp("10 divided by 2")).toBe("10/2");
+    expect(exp("8 multiplied by 3")).toBe("8*3");
+    expect(exp("9 take away 4")).toBe("9-4");
+    expect(exp("2 to the power of 3")).toBe("2^3");
+    expect(exp("square root of 16")).toBe("sqrt(16)");
+    expect(exp("200 times 10 percent")).toBe("200*10%");
+    expect(exp("open bracket 2 plus 3 close bracket times 4")).toBe("(2+3)*4");
+  });
+  it("terminal equals", () => expect(parseSpeech("nine plus six equals.")).toEqual({ kind: "expression", expression: "9+6", evaluate: true }));
+  it("commands", () => {
+    expect(parseSpeech("All clear")).toEqual({ kind: "command", command: "clear" });
+    expect(parseSpeech("backspace")).toEqual({ kind: "command", command: "backspace" });
+    expect(parseSpeech("stop listening")).toEqual({ kind: "command", command: "stop" });
+    expect(parseSpeech("calculate")).toEqual({ kind: "command", command: "evaluate" });
+  });
+  it("ambiguous keeps raw", () => { const r = parseSpeech("banana plus two"); expect(r.kind).toBe("error"); if (r.kind === "error") expect(r.raw).toBe("banana plus two"); });
+});
