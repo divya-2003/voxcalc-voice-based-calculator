@@ -85,16 +85,16 @@ export function parseSpeech(raw: string): SpeechResult {
   const unknown: string[] = [];
   let i = 0;
   while (i < words.length) {
-    const w = words[i];
+    const w = W(i);
     if (w === "neg") { out.push("-"); i++; continue; }
     if (/^\d*\.?\d+$/.test(w) || /^\d+\.$/.test(w)) {
       let num = w;
       // "3 point 5" mixed form
-      if (words[i + 1] === "point" && words[i + 2] && (/^\d+$/.test(words[i + 2]) || words[i + 2] in UNITS)) {
+      if (W(i + 1) === "point" && W(i + 2) && (/^\d+$/.test(W(i + 2)) || W(i + 2) in UNITS)) {
         i += 2;
         let dec = "";
-        while (i < words.length && (/^\d+$/.test(words[i]) || (words[i] in UNITS && UNITS[words[i]] < 10))) {
-          dec += /^\d+$/.test(words[i]) ? words[i] : String(UNITS[words[i]]);
+        while (i < words.length && (/^\d+$/.test(W(i)) || (W(i) in UNITS && UNITS[W(i)] < 10))) {
+          dec += /^\d+$/.test(W(i)) ? W(i) : String(UNITS[W(i)]);
           i++;
         }
         out.push(`${num}.${dec}`);
@@ -102,20 +102,20 @@ export function parseSpeech(raw: string): SpeechResult {
       }
       out.push(num); i++; continue;
     }
-    if (isNumWord(w) || (w === "point" && words[i + 1] in UNITS)) {
+    if (isNumWord(w) || (w === "point" && W(i + 1) in UNITS)) {
       const group: string[] = [];
       while (i < words.length) {
-        const cur = words[i];
+        const cur = W(i);
         if (isNumWord(cur)) { group.push(cur); i++; continue; }
-        if (cur === "and" && group.length && isNumWord(words[i + 1] ?? "")) { i++; continue; }
+        if (cur === "and" && group.length && isNumWord(W(i + 1) ?? "")) { i++; continue; }
         break;
       }
       let num = group.length ? String(wordsToNumber(group)) : "0";
-      if (words[i] === "point") {
+      if (W(i) === "point") {
         let dec = "";
         let j = i + 1;
-        while (j < words.length && ((words[j] in UNITS && UNITS[words[j]] < 10) || /^\d+$/.test(words[j]))) {
-          dec += /^\d+$/.test(words[j]) ? words[j] : String(UNITS[words[j]]);
+        while (j < words.length && ((W(j) in UNITS && UNITS[W(j)] < 10) || /^\d+$/.test(W(j)))) {
+          dec += /^\d+$/.test(W(j)) ? W(j) : String(UNITS[W(j)]);
           j++;
         }
         if (dec) { num = `${num}.${dec}`; i = j; }
