@@ -45,3 +45,15 @@ describe("speech", () => {
   });
   it("ambiguous keeps raw", () => { const r = parseSpeech("banana plus two"); expect(r.kind).toBe("error"); if (r.kind === "error") expect(r.raw).toBe("banana plus two"); });
 });
+
+import { loadHistory, saveHistory, makeRecord, HISTORY_KEY } from "@/lib/calc/history";
+describe("history", () => {
+  const rec = () => makeRecord({ transcript: null, normalizedExpression: "1+1", result: "2", inputMethod: "manual" });
+  it("uses versioned key", () => { saveHistory([rec()], localStorage); expect(localStorage.getItem("voicecalc.history.v1")).toContain("1+1"); expect(HISTORY_KEY).toBe("voicecalc.history.v1"); });
+  it("corrupt data falls back", () => { localStorage.setItem(HISTORY_KEY, "{bad"); expect(Array.isArray(loadHistory(localStorage))).toBe(true); });
+  it("quota failure keeps memory", () => {
+    const broken = { setItem: () => { throw new Error("quota"); }, getItem: () => null, removeItem: () => {} } as unknown as Storage;
+    expect(saveHistory([rec()], broken)).toBe(false);
+    expect(loadHistory(broken)).toHaveLength(1);
+  });
+});

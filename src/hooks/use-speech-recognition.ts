@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type MicState = "idle" | "listening" | "processing" | "unsupported" | "denied";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export function useSpeechRecognition(onFinal: (text: string) => void) {
+export function useSpeechRecognition(onFinal: (text: string) => void, lang = "en-US") {
   const [state, setState] = useState<MicState>("idle");
   const [interim, setInterim] = useState("");
   const [finalText, setFinalText] = useState("");
@@ -59,6 +59,13 @@ export function useSpeechRecognition(onFinal: (text: string) => void) {
     recRef.current = rec;
     return () => { wantListening.current = false; try { rec.abort(); } catch { /* ignore */ } };
   }, []);
+
+  useEffect(() => {
+    const rec = recRef.current;
+    if (!rec) return;
+    rec.lang = lang;
+    if (wantListening.current) { try { rec.stop(); } catch { /* restarts via onend with new lang */ } }
+  }, [lang]);
 
   const start = useCallback(() => {
     const rec = recRef.current;

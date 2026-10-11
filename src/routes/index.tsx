@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Moon, Sun, Delete } from "lucide-react";
+import { Mic, MicOff, Moon, Sun, Delete, History, ShieldCheck } from "lucide-react";
+import { loadHistory, saveHistory, makeRecord, type HistoryRecord } from "@/lib/calc/history";
+import { HistoryList } from "@/components/calc/HistoryList";
+import { CheatSheet } from "@/components/calc/CheatSheet";
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { evaluate, formatNumber, CalcError } from "@/lib/calc/evaluator";
 import { parseSpeech } from "@/lib/calc/speech";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
@@ -33,19 +37,40 @@ function VoiceCalc() {
   const exprRef = useRef(expr); exprRef.current = expr;
   const resultRef = useRef(result); resultRef.current = result;
   const justEvalRef = useRef(justEval); justEvalRef.current = justEval;
+  const [history, setHistory] = useState<HistoryRecord[]>([]);
+  const [persisted, setPersisted] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [lang, setLang] = useState("en-US");
+  const [announce, setAnnounce] = useState("");
+
+  useEffect(() => { setHistory(loadHistory()); }, []);
+  const addHistory = useCallback((rec: HistoryRecord) => {
+    setHistory((h) => { const next = [rec, ...h]; setPersisted(saveHistory(next)); return next; });
+  }, []);
+  const clearHistory = useCallback(() => { setHistory([]); setPersisted(saveHistory([])); }, []);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
-  const runEval = useCallback((e?: string) => {
+  const runEval = useCallback((e?: string, meta?: { method: "voice" | "manual"; transcript?: string }) => {
     const src = e ?? exprRef.current;
     if (!src) return;
     try {
       const v = formatNumber(evaluate(src));
       setResult(v); setExpr(src); setJustEval(true);
       setStatus(null);
+      setAnnounce(`Result: ${v}`);
+      addHistory(makeRecord({ transcript: meta?.transcript ?? null, normalizedExpression: src, result: v, inputMethod: meta?.method ?? "manual" }));
     } catch (err) {
-      setStatus({ text: err instanceof CalcError ? err.message : "Invalid expression", tone: "error" });
+      const msg = err instanceof CalcError ? err.message : "Invalid expression";
+      setStatus({ text: msg, tone: "error" });
+      setAnnounce(`Error: ${msg}`);
     }
+  }, [addHistory]);
+
+  const recall = useCallback((rec: HistoryRecord) => {
+    setExpr(rec.normalizedExpression); setResult(rec.result); setJustEval(false);
+    setStatus({ text: "Recalled from history", tone: "info" });
+    setHistoryOpen(false);
   }, []);
 
   const input = useCallback((tok: string) => {
@@ -83,7 +108,7 @@ function VoiceCalc() {
     if (r.kind === "command") {
       if (r.command === "clear") clear();
       else if (r.command === "backspace") backspace();
-      else if (r.command === "evaluate") runEval();
+      else if (r.command === "evaluate") runEval(undefined, { method: "voice", transcript: text });
       else if (r.command === "stop") speechRef.current?.stop();
       return;
     }
@@ -93,11 +118,11 @@ function VoiceCalc() {
     setJustEval(false);
     setExpr(next);
     setStatus(null);
-    if (r.evaluate || autoCalcRef.current) runEval(next);
+    if (r.evaluate || autoCalcRef.current) runEval(next, { method: "voice", transcript: text });
   }, [clear, backspace, runEval]);
 
   const autoCalcRef = useRef(autoCalc); autoCalcRef.current = autoCalc;
-  const speech = useSpeechRecognition(handleSpeech);
+  const speech = useSpeechRecognition(handleSpeech, lang);
   const speechRef = useRef(speech); speechRef.current = speech;
 
   const toggleMic = useCallback(() => {
@@ -149,7 +174,9 @@ function VoiceCalc() {
 
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground">
-      <div className="mx-auto w-full max-w-md">
+      <div className="sr-only" aria-live="assertive" aria-atomic="true">{announce}</div>
+      <div className="mx-auto grid w-full max-w-md gap-6 lg:max-w-5xl lg:grid-cols-[minmax(0,28rem)_1fr]">
+      <div className="w-full">
         <header className="mb-6 flex items-start justify-between gap-4">
           <div>
             <h1 className="font-display text-3xl font-bold tracking-tight">VoiceCalc</h1>
@@ -161,6 +188,10 @@ function VoiceCalc() {
               <span className={cn("h-2 w-2 rounded-full", speech.supported && ms !== "denied" ? "bg-success" : "bg-destructive")} />
               {ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"}
             </span>
+            <button onClick={() => setHistoryOpen(true)} aria-label="Open history"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden">
+              <History className="h-4 w-4" />
+            </button>
             <button onClick={() => setDark((d) => !d)} aria-label="Toggle theme"
               className="flex h-10 w-10 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -180,11 +211,11 @@ function VoiceCalc() {
         <section aria-label="Voice input" className="mb-4 rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center gap-4">
             <div className="relative">
-              {ms === "listening" && <span className="absolute inset-0 animate-ping rounded-full bg-listening/40" />}
+              {ms === "listening" && <span className="absolute inset-0 animate-ping rounded-full motion-reduce:animate-none bg-listening/40" />}
               <button onClick={toggleMic} disabled={ms === "unsupported" || ms === "denied"} aria-label={micLabel}
                 className={cn("relative flex h-16 w-16 items-center justify-center rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95",
                   ms === "listening" ? "bg-listening text-listening-foreground ring-4 ring-listening/30"
-                  : ms === "processing" ? "animate-pulse bg-warning text-background"
+                  : ms === "processing" ? "animate-pulse motion-reduce:animate-none bg-warning text-background"
                   : ms === "idle" ? "bg-primary text-primary-foreground hover:opacity-90"
                   : "cursor-not-allowed bg-muted text-muted-foreground")}>
                 {ms === "unsupported" || ms === "denied" ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
@@ -196,6 +227,17 @@ function VoiceCalc() {
               <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={autoCalc} onChange={(e) => setAutoCalc(e.target.checked)} className="accent-primary" />
                 Auto-calculate voice input
+              </label>
+              <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                Language
+                <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Speech recognition language"
+                  className="rounded-md border border-border bg-background px-1.5 py-0.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <option value="en-US">English (US)</option>
+                  <option value="en-GB">English (UK)</option>
+                  <option value="en-IN">English (India)</option>
+                  <option value="en-AU">English (Australia)</option>
+                  <option value="en-CA">English (Canada)</option>
+                </select>
               </label>
             </div>
           </div>
@@ -221,7 +263,25 @@ function VoiceCalc() {
           ))}
         </section>
         <p className="mt-4 text-center text-xs text-muted-foreground">Keyboard: 0–9 + − * / ( ) ^ % · Enter · Backspace · Esc · M</p>
+        <div className="mt-6"><CheatSheet onTry={handleSpeech} /></div>
+        <footer className="mt-6 flex gap-2 text-xs text-muted-foreground">
+          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
+          <p>Privacy: your history stays in this browser's local storage only. VoiceCalc doesn't record audio or send it to our servers — speech recognition uses your browser's built-in speech service.</p>
+        </footer>
       </div>
+      <aside aria-label="Calculation history" className="hidden lg:block">
+        <div className="sticky top-8 h-[calc(100vh-4rem)] rounded-2xl border border-border bg-card p-4">
+          <HistoryList items={history} pretty={pretty} onRecall={recall} onClear={clearHistory} persisted={persisted} />
+        </div>
+      </aside>
+      </div>
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent side="right" className="flex w-[85vw] max-w-sm flex-col">
+          <SheetTitle className="sr-only">Calculation history</SheetTitle>
+          <SheetDescription className="sr-only">Tap an entry to restore it</SheetDescription>
+          <div className="mt-6 min-h-0 flex-1"><HistoryList items={history} pretty={pretty} onRecall={recall} onClear={clearHistory} persisted={persisted} /></div>
+        </SheetContent>
+      </Sheet>
     </main>
   );
 }
