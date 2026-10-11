@@ -93,7 +93,7 @@ export function parseSpeech(raw: string): SpeechResult {
       if (W(i + 1) === "point" && W(i + 2) && (/^\d+$/.test(W(i + 2)) || W(i + 2) in UNITS)) {
         i += 2;
         let dec = "";
-        while (i < words.length && (/^\d+$/.test(W(i)) || (W(i) in UNITS && UNITS[W(i)] < 10))) {
+        while (i < words.length && (/^\d+$/.test(W(i)) || (W(i) in UNITS && (UNITS[W(i)] ?? 99) < 10))) {
           dec += /^\d+$/.test(W(i)) ? W(i) : String(UNITS[W(i)]);
           i++;
         }
@@ -114,7 +114,7 @@ export function parseSpeech(raw: string): SpeechResult {
       if (W(i) === "point") {
         let dec = "";
         let j = i + 1;
-        while (j < words.length && ((W(j) in UNITS && UNITS[W(j)] < 10) || /^\d+$/.test(W(j)))) {
+        while (j < words.length && ((W(j) in UNITS && (UNITS[W(j)] ?? 99) < 10) || /^\d+$/.test(W(j)))) {
           dec += /^\d+$/.test(W(j)) ? W(j) : String(UNITS[W(j)]);
           j++;
         }
