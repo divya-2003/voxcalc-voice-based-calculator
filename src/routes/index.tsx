@@ -79,8 +79,10 @@ function VoiceCalc() {
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
   const runEval = useCallback((e?: string, meta?: { method: "voice" | "manual"; transcript?: string }) => {
-    const src = e ?? exprRef.current;
+    let src = e ?? exprRef.current;
     if (!src) return;
+    const missing = (src.match(/\(/g) || []).length - (src.match(/\)/g) || []).length;
+    if (missing > 0) src += ")".repeat(missing);
     try {
       const v = formatNumber(evaluate(src, angleRef.current));
       setResult(v); setExpr(src); setJustEval(true);
