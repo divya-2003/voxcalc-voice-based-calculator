@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Moon, Sun, Delete, History, ShieldCheck } from "lucide-react";
+import { Mic, MicOff, Moon, Sun, Delete, History, ShieldCheck, RotateCcw, FlaskConical } from "lucide-react";
 import { loadHistory, saveHistory, makeRecord, type HistoryRecord } from "@/lib/calc/history";
 import { HistoryList } from "@/components/calc/HistoryList";
 import { CheatSheet } from "@/components/calc/CheatSheet";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { evaluate, formatNumber, CalcError } from "@/lib/calc/evaluator";
+import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/evaluator";
 import { parseSpeech } from "@/lib/calc/speech";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { cn } from "@/lib/utils";
@@ -24,8 +24,14 @@ export const Route = createFileRoute("/")({
   component: VoiceCalc,
 });
 
+const SESSION_KEY = "voicecalc.session.v1";
+const sciKeys: [string, string, string][] = [
+  ["sin", "sin(", "Sine"], ["cos", "cos(", "Cosine"], ["tan", "tan(", "Tangent"], ["log", "log(", "Log base 10"], ["ln", "ln(", "Natural log"],
+  ["sin⁻¹", "asin(", "Inverse sine"], ["cos⁻¹", "acos(", "Inverse cosine"], ["tan⁻¹", "atan(", "Inverse tangent"], ["x²", "^2", "Square"], ["xʸ", "^", "Power"],
+  ["π", "pi", "Pi"], ["e", "e", "Euler's number"], ["n!", "!", "Factorial"], ["|x|", "abs(", "Absolute value"], ["1/x", "^(-1)", "Reciprocal"],
+];
 const pretty = (e: string) =>
-  e.replace(/sqrt\(/g, "√(").replace(/\*/g, " × ").replace(/\//g, " ÷ ").replace(/(?<=[\d)%])-/g, " − ").replace(/\+/g, " + ").replace(/\^/g, " ^ ");
+  e.replace(/sqrt\(/g, "√(").replace(/\bpi\b/g, "π").replace(/\*/g, " × ").replace(/\//g, " ÷ ").replace(/(?<=[\d)%])-/g, " − ").replace(/\+/g, " + ").replace(/\^/g, " ^ ");
 
 function VoiceCalc() {
   const [expr, setExpr] = useState("");
@@ -33,7 +39,11 @@ function VoiceCalc() {
   const [status, setStatus] = useState<{ text: string; tone: "info" | "error" | "warn" } | null>(null);
   const [justEval, setJustEval] = useState(false);
   const [autoCalc, setAutoCalc] = useState(true);
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(false);
+  const [sci, setSci] = useState(false);
+  const [angle, setAngle] = useState<AngleMode>("deg");
+  const angleRef = useRef(angle); angleRef.current = angle;
+  const [restored, setRestored] = useState(false);
   const exprRef = useRef(expr); exprRef.current = expr;
   const resultRef = useRef(result); resultRef.current = result;
   const justEvalRef = useRef(justEval); justEvalRef.current = justEval;
@@ -43,7 +53,24 @@ function VoiceCalc() {
   const [lang, setLang] = useState("en-US");
   const [announce, setAnnounce] = useState("");
 
-  useEffect(() => { setHistory(loadHistory()); }, []);
+  useEffect(() => {
+    setHistory(loadHistory());
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (raw) {
+        const ss = JSON.parse(raw) as { expr?: string; result?: string; justEval?: boolean };
+        if (typeof ss.expr === "string" && ss.expr) {
+          setExpr(ss.expr); setResult(typeof ss.result === "string" ? ss.result : "0"); setJustEval(!!ss.justEval);
+          setStatus({ text: "Continuing where you left off", tone: "info" });
+        }
+      }
+    } catch { /* ignore corrupt session */ }
+    setRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify({ expr, result, justEval })); } catch { /* storage full */ }
+  }, [expr, result, justEval, restored]);
   const addHistory = useCallback((rec: HistoryRecord) => {
     setHistory((h) => { const next = [rec, ...h]; setPersisted(saveHistory(next)); return next; });
   }, []);
@@ -55,7 +82,7 @@ function VoiceCalc() {
     const src = e ?? exprRef.current;
     if (!src) return;
     try {
-      const v = formatNumber(evaluate(src));
+      const v = formatNumber(evaluate(src, angleRef.current));
       setResult(v); setExpr(src); setJustEval(true);
       setStatus(null);
       setAnnounce(`Result: ${v}`);
@@ -75,7 +102,7 @@ function VoiceCalc() {
 
   const input = useCallback((tok: string) => {
     setStatus(null);
-    const isOperator = /^[+\-*/^%]$/.test(tok);
+    const isOperator = /^[+\-*/^%!]$/.test(tok);
     let base = exprRef.current;
     if (justEvalRef.current) {
       base = isOperator ? resultRef.current : "";
@@ -85,9 +112,14 @@ function VoiceCalc() {
   }, []);
 
   const clear = useCallback(() => { setExpr(""); setResult("0"); setStatus(null); setJustEval(false); }, []);
+  const clearEntry = useCallback(() => { setExpr(""); setStatus(null); setJustEval(false); }, []);
+  const startOver = useCallback(() => {
+    clear(); setAnnounce("Started over");
+    try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+  }, [clear]);
   const backspace = useCallback(() => {
     setJustEval(false);
-    setExpr((e) => (e.endsWith("sqrt(") ? e.slice(0, -5) : e.slice(0, -1)));
+    setExpr((e) => { const m = e.match(/[a-z]+\($|pi$/); return m ? e.slice(0, -m[0].length) : e.slice(0, -1); });
   }, []);
   const toggleSign = useCallback(() => {
     let e = justEvalRef.current ? resultRef.current : exprRef.current;
@@ -106,7 +138,7 @@ function VoiceCalc() {
   const handleSpeech = useCallback((text: string) => {
     const r = parseSpeech(text);
     if (r.kind === "command") {
-      if (r.command === "clear") clear();
+      if (r.command === "clear") startOver();
       else if (r.command === "backspace") backspace();
       else if (r.command === "evaluate") runEval(undefined, { method: "voice", transcript: text });
       else if (r.command === "stop") speechRef.current?.stop();
@@ -119,7 +151,7 @@ function VoiceCalc() {
     setExpr(next);
     setStatus(null);
     if (r.evaluate || autoCalcRef.current) runEval(next, { method: "voice", transcript: text });
-  }, [clear, backspace, runEval]);
+  }, [startOver, backspace, runEval]);
 
   const autoCalcRef = useRef(autoCalc); autoCalcRef.current = autoCalc;
   const speech = useSpeechRecognition(handleSpeech, lang);
@@ -136,7 +168,7 @@ function VoiceCalc() {
       const tgt = e.target as HTMLElement;
       if (tgt.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
-      if (/^[0-9.]$/.test(k) || "+-*/^%()".includes(k)) { e.preventDefault(); input(k); }
+      if (/^[0-9.]$/.test(k) || "+-*/^%()!".includes(k)) { e.preventDefault(); input(k); }
       else if (k === "Enter" || k === "=") { e.preventDefault(); runEval(); }
       else if (k === "Backspace") { e.preventDefault(); backspace(); }
       else if (k === "Escape") { e.preventDefault(); clear(); }
@@ -153,7 +185,7 @@ function VoiceCalc() {
 
   type K = { label: React.ReactNode; aria: string; onClick: () => void; variant?: "op" | "fn" | "eq"; span?: boolean };
   const keys: K[] = [
-    { label: "C", aria: "Clear", onClick: clear, variant: "fn" },
+    expr ? { label: "C", aria: "Clear entry", onClick: clearEntry, variant: "fn" } : { label: "AC", aria: "All clear", onClick: clear, variant: "fn" },
     { label: <Delete className="mx-auto h-5 w-5" />, aria: "Backspace", onClick: backspace, variant: "fn" },
     { label: "(", aria: "Open parenthesis", onClick: () => input("("), variant: "fn" },
     { label: ")", aria: "Close parenthesis", onClick: () => input(")"), variant: "fn" },
@@ -167,7 +199,8 @@ function VoiceCalc() {
     { label: "−", aria: "Subtract", onClick: () => input("-"), variant: "op" },
     ...["1", "2", "3"].map((d) => ({ label: d, aria: d, onClick: () => input(d) })),
     { label: "+", aria: "Add", onClick: () => input("+"), variant: "op" },
-    { label: "0", aria: "0", onClick: () => input("0"), span: true },
+    { label: <FlaskConical className="mx-auto h-5 w-5" />, aria: sci ? "Hide scientific keys" : "Show scientific keys", onClick: () => setSci((v) => !v), variant: sci ? "op" : "fn" },
+    { label: "0", aria: "0", onClick: () => input("0") },
     { label: ".", aria: "Decimal point", onClick: () => input(".") },
     { label: "=", aria: "Equals", onClick: () => runEval(), variant: "eq" },
   ];
@@ -249,6 +282,29 @@ function VoiceCalc() {
           {speech.error && <p className="mt-2 text-xs text-warning">{speech.error}</p>}
         </section>
 
+        <div className="mb-2 flex items-center justify-between">
+          <button onClick={startOver} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <RotateCcw className="h-4 w-4" /> Start over
+          </button>
+          {sci && (
+            <div role="group" aria-label="Angle unit" className="inline-flex rounded-lg border border-border p-0.5 text-xs">
+              {(["deg", "rad"] as const).map((m) => (
+                <button key={m} onClick={() => setAngle(m)} aria-pressed={angle === m}
+                  className={cn("rounded-md px-2.5 py-1 uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", angle === m ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>{m}</button>
+              ))}
+            </div>
+          )}
+        </div>
+        {sci && (
+          <section aria-label="Scientific keys" className="mb-2 grid grid-cols-5 gap-2">
+            {sciKeys.map(([label, tok, aria]) => (
+              <button key={label} onClick={() => input(tok)} aria-label={aria}
+                className="h-12 rounded-xl border border-border bg-secondary text-base font-medium text-secondary-foreground transition-all hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {label}
+              </button>
+            ))}
+          </section>
+        )}
         <section aria-label="Keypad" className="grid grid-cols-4 gap-2">
           {keys.map((k, i) => (
             <button key={i} onClick={k.onClick} aria-label={k.aria}
