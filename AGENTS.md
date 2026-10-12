@@ -9,3 +9,4 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 - Calculator math uses a hand-written recursive-descent parser (src/lib/calc); never eval/new Function, for safety and determinism.
+- Keep the mobile calculator core in a viewport-height flex layout with flexible keypad tracks; supporting history and help remain outside it so equals stays reachable.
