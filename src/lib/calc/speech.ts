@@ -18,6 +18,17 @@ const SCALES: Record<string, number> = { thousand: 1e3, million: 1e6, billion: 1
 
 // Longest phrases first.
 const PHRASES: [RegExp, string][] = [
+  [/\b(inverse sine|arc sine|arcsine) of\b/g, " asin( "],
+  [/\b(inverse cosine|arc cosine|arccosine) of\b/g, " acos( "],
+  [/\b(inverse tangent|arc tangent|arctangent) of\b/g, " atan( "],
+  [/\b(sine|sin) of\b/g, " sin( "], [/\b(cosine|cos) of\b/g, " cos( "], [/\b(tangent|tan) of\b/g, " tan( "],
+  [/\b(sine|sin)\b/g, " sin( "], [/\b(cosine|cos)\b/g, " cos( "], [/\b(tangent|tan)\b/g, " tan( "],
+  [/\b(natural log|natural logarithm|ln) of\b/g, " ln( "], [/\b(natural log|natural logarithm|ln)\b/g, " ln( "],
+  [/\b(log|logarithm) of\b/g, " log( "], [/\b(log|logarithm)\b/g, " log( "],
+  [/\b(absolute value|abs) of\b/g, " abs( "],
+  [/\bfactorial\b/g, " ! "],
+  [/\bsquared\b/g, " ^ 2 "], [/\bcubed\b/g, " ^ 3 "],
+  [/\b(pi|π)\b/g, " pi "], [/\beuler'?s number\b/g, " e "],
   [/\bsquare root of\b/g, " sqrt( "],
   [/\bsquare root\b/g, " sqrt( "],
   [/\bto the power of\b/g, " ^ "],
@@ -38,6 +49,7 @@ const PHRASES: [RegExp, string][] = [
   [/\bnegative\b/g, " neg "],
 ];
 
+const FNS = ["sqrt(", "sin(", "cos(", "tan(", "asin(", "acos(", "atan(", "log(", "ln(", "abs("];
 const isNumWord = (w: string) => w in UNITS || w in TENS || w === "hundred" || w in SCALES;
 
 export function cleanText(raw: string): string {
@@ -66,7 +78,7 @@ export function parseSpeech(raw: string): SpeechResult {
   if (!text) return { kind: "error", message: "No speech detected", raw };
 
   if (/^(stop listening|stop)$/.test(text)) return { kind: "command", command: "stop" };
-  if (/^(all clear|clear|clear all|reset)$/.test(text)) return { kind: "command", command: "clear" };
+  if (/^(all clear|clear|clear all|reset|start over|start again)$/.test(text)) return { kind: "command", command: "clear" };
   if (/^(delete|backspace|undo)$/.test(text)) return { kind: "command", command: "backspace" };
   if (/^(calculate|equals|equal|equal to|is equal to)$/.test(text)) return { kind: "command", command: "evaluate" };
 
@@ -76,7 +88,7 @@ export function parseSpeech(raw: string): SpeechResult {
   if (tail.test(text)) { evaluateFlag = true; text = text.replace(tail, ""); }
 
   // Separate symbols from adjacent characters so "5+3" or "10%" tokenizes.
-  text = text.replace(/([+\-*/×÷^%()=])/g, " $1 ").replace(/×/g, "*").replace(/÷/g, "/");
+  text = text.replace(/([+\-*/×÷^%()=!])/g, " $1 ").replace(/×/g, "*").replace(/÷/g, "/");
   for (const [re, rep] of PHRASES) text = text.replace(re, rep);
 
   const words: string[] = text.split(/\s+/).filter(Boolean);
@@ -123,7 +135,7 @@ export function parseSpeech(raw: string): SpeechResult {
       out.push(num);
       continue;
     }
-    if (["+", "-", "*", "/", "^", "%", "(", ")", "sqrt("].includes(w)) { out.push(w); i++; continue; }
+    if (["+", "-", "*", "/", "^", "%", "(", ")", "!", "pi", "e", ...FNS].includes(w)) { out.push(w); i++; continue; }
     if (w === "point") { out.push("."); i++; continue; }
     if (["and", "the", "by", "please", "of"].includes(w)) { i++; continue; }
     unknown.push(w); i++;
@@ -132,7 +144,7 @@ export function parseSpeech(raw: string): SpeechResult {
   if (unknown.length) {
     return { kind: "error", message: `Couldn't understand "${unknown.join(" ")}"`, raw };
   }
-  const expression = out.join("").replace(/sqrt\(\(/g, "sqrt(");
+  const expression = out.join("").replace(/([a-z]+)\(\(/g, "$1(");
   if (!expression) return { kind: "error", message: "No math found in speech", raw };
   return { kind: "expression", expression: closeParens(expression), evaluate: evaluateFlag };
 }
@@ -140,6 +152,6 @@ export function parseSpeech(raw: string): SpeechResult {
 // sqrt( opened by voice without a spoken close gets closed automatically.
 function closeParens(e: string): string {
   const open = (e.match(/\(/g) || []).length - (e.match(/\)/g) || []).length;
-  const sqrtCount = (e.match(/sqrt\(/g) || []).length;
+  const sqrtCount = (e.match(/[a-z]+\(/g) || []).length;
   return open > 0 && open <= sqrtCount ? e + ")".repeat(open) : e;
 }

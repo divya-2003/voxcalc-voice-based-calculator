@@ -57,3 +57,18 @@ describe("history", () => {
     expect(loadHistory(broken)).toHaveLength(1);
   });
 });
+
+describe("scientific", () => {
+  it("trig deg/rad", () => { expect(ev("sin(30)")).toBe("0.5"); expect(ev("cos(90)")).toBe("0"); expect(formatNumber(evaluate("sin(pi/2)", "rad"))).toBe("1"); });
+  it("logs", () => { expect(ev("log(1000)")).toBe("3"); expect(ev("ln(e)")).toBe("1"); expect(() => evaluate("log(0)")).toThrow(); });
+  it("factorial", () => { expect(ev("5!")).toBe("120"); expect(() => evaluate("2.5!")).toThrow(); });
+  it("abs and pi", () => { expect(ev("abs(-3)")).toBe("3"); expect(ev("2*π")).toBe("6.28318530718"); });
+  it("speech", () => {
+    expect(exp("sine of 30")).toBe("sin(30)");
+    expect(exp("log of 100")).toBe("log(100)");
+    expect(exp("5 factorial")).toBe("5!");
+    expect(exp("pi times 2")).toBe("pi*2");
+    expect(exp("3 squared")).toBe("3^2");
+    expect(parseSpeech("start over")).toEqual({ kind: "command", command: "clear" });
+  });
+});
