@@ -102,7 +102,7 @@ function VoiceCalc() {
 
   const input = useCallback((tok: string) => {
     setStatus(null);
-    const isOperator = /^[+\-*/^%!]$/.test(tok);
+    const isOperator = /^[+\-*/^%!]/.test(tok);
     let base = exprRef.current;
     if (justEvalRef.current) {
       base = isOperator ? resultRef.current : "";
