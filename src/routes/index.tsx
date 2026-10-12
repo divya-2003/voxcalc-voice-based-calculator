@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Moon, Sun, Delete, History, ShieldCheck, RotateCcw, FlaskConical } from "lucide-react";
+import { Mic, MicOff, Moon, Sun, Delete, History, ShieldCheck, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { loadHistory, saveHistory, makeRecord, type HistoryRecord } from "@/lib/calc/history";
 import { HistoryList } from "@/components/calc/HistoryList";
 import { CheatSheet } from "@/components/calc/CheatSheet";
@@ -201,24 +202,25 @@ function VoiceCalc() {
     { label: "−", aria: "Subtract", onClick: () => input("-"), variant: "op" },
     ...["1", "2", "3"].map((d) => ({ label: d, aria: d, onClick: () => input(d) })),
     { label: "+", aria: "Add", onClick: () => input("+"), variant: "op" },
-    { label: <FlaskConical className="mx-auto h-5 w-5" />, aria: sci ? "Hide scientific keys" : "Show scientific keys", onClick: () => setSci((v) => !v), variant: sci ? "op" : "fn" },
+    { label: <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="scientific-switch-icon" aria-hidden="true"><rect x="7" y="15" width="12" height="12" rx="3" /><path d="M15 15V9a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-5" /><path d="m3 11 5-7H4m4 0v4M29 22l-5 7h4m-4 0v-4" /></svg>, aria: sci ? "Hide scientific keys" : "Show scientific keys", onClick: () => setSci((v) => !v), variant: sci ? "op" : "fn" },
     { label: "0", aria: "0", onClick: () => input("0") },
     { label: ".", aria: "Decimal point", onClick: () => input(".") },
     { label: "=", aria: "Equals", onClick: () => runEval(), variant: "eq" },
   ];
 
   return (
-    <main className="min-h-screen bg-background px-4 py-8 text-foreground">
+    <main className="voicecalc-page min-h-screen bg-background px-4 py-8 text-foreground">
       <div className="sr-only" aria-live="assertive" aria-atomic="true">{announce}</div>
       <div className="mx-auto grid w-full max-w-md gap-6 lg:max-w-5xl lg:grid-cols-[minmax(0,28rem)_1fr]">
-      <div className="w-full">
-        <header className="mb-6 flex items-start justify-between gap-4">
-          <div>
+       <div className="min-w-0 w-full">
+        <div className={cn("calculator-core", sci && "calculator-core-scientific")}>
+         <header className="calculator-header mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:flex sm:justify-between">
+           <div className="min-w-0">
             <h1 className="font-display text-3xl font-bold tracking-tight">VoiceCalc</h1>
             <p className="text-sm text-muted-foreground">Calculate by speaking or typing</p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
+           <div className="flex shrink-0 items-center gap-2">
+             <span title={ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"} className={cn("voice-capability inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
               speech.supported && ms !== "denied" ? "border-border text-muted-foreground" : "border-destructive/50 text-destructive")}>
               <span className={cn("h-2 w-2 rounded-full", speech.supported && ms !== "denied" ? "bg-success" : "bg-destructive")} />
               {ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"}
@@ -234,7 +236,7 @@ function VoiceCalc() {
           </div>
         </header>
 
-        <section aria-label="Display" className="mb-4 rounded-2xl border border-border bg-display p-5 font-mono text-display-foreground">
+         <section aria-label="Display" className="calculator-display mb-4 rounded-2xl border border-border bg-display p-5 font-mono text-display-foreground">
           <div className="min-h-6 break-all text-right text-sm text-muted-foreground" aria-label="Expression">{pretty(expr) || "\u00a0"}</div>
           <div className={cn("mt-2 break-all text-right font-semibold leading-tight", resultSize)} aria-live="polite">{result}</div>
           <div role="status" className={cn("mt-2 min-h-5 text-right text-xs",
@@ -243,7 +245,7 @@ function VoiceCalc() {
           </div>
         </section>
 
-        <section aria-label="Voice input" className="mb-4 rounded-2xl border border-border bg-card p-4">
+         <section aria-label="Voice input" className="calculator-voice mb-4 rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center gap-4">
             <div className="relative">
               {ms === "listening" && <span className="absolute inset-0 animate-ping rounded-full motion-reduce:animate-none bg-listening/40" />}
@@ -284,7 +286,7 @@ function VoiceCalc() {
           {speech.error && <p className="mt-2 text-xs text-warning">{speech.error}</p>}
         </section>
 
-        <div className="mb-2 flex items-center justify-between">
+         <div className="calculator-toolbar mb-2 flex items-center justify-between">
           <button onClick={startOver} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <RotateCcw className="h-4 w-4" /> Start over
           </button>
@@ -298,7 +300,7 @@ function VoiceCalc() {
           )}
         </div>
         {sci && (
-          <section aria-label="Scientific keys" className="mb-2 grid grid-cols-5 gap-2">
+           <section aria-label="Scientific keys" className="calculator-scientific mb-2 grid grid-cols-5 gap-2">
             {sciKeys.map(([label, tok, aria]) => (
               <button key={label} onClick={() => input(tok)} aria-label={aria}
                 className="h-12 rounded-xl border border-border bg-secondary text-base font-medium text-secondary-foreground transition-all hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -307,20 +309,21 @@ function VoiceCalc() {
             ))}
           </section>
         )}
-        <section aria-label="Keypad" className="grid grid-cols-4 gap-2">
+         <section aria-label="Keypad" className="calculator-keypad grid grid-cols-4 gap-2">
           {keys.map((k, i) => (
-            <button key={i} onClick={k.onClick} aria-label={k.aria}
+             <Button variant="ghost" key={i} onClick={k.onClick} aria-label={k.aria} aria-pressed={i === 20 ? sci : undefined} title={k.aria}
               className={cn("h-16 rounded-xl border text-xl font-medium transition-all hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 k.span && "col-span-2",
                 k.variant === "op" ? "border-primary/30 bg-primary/15 text-primary"
                 : k.variant === "eq" ? "border-transparent bg-primary text-primary-foreground"
                 : k.variant === "fn" ? "border-border bg-secondary text-secondary-foreground"
                 : "border-border bg-card text-card-foreground hover:bg-accent")}>
-              {k.label}
-            </button>
+               {k.label}
+             </Button>
           ))}
         </section>
-        <p className="mt-4 text-center text-xs text-muted-foreground">Keyboard: 0–9 + − * / ( ) ^ % · Enter · Backspace · Esc · M</p>
+        </div>
+         <p className="mt-4 text-center text-xs text-muted-foreground">Keyboard: 0–9 + − * / ( ) ^ % · Enter · Backspace · Esc · M</p>
         <div className="mt-6"><CheatSheet onTry={handleSpeech} /></div>
         <footer className="mt-6 flex gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
