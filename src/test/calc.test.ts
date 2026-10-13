@@ -80,3 +80,13 @@ describe("wake phrase", () => {
   it("wake only", () => expect(extractWake("Hey Calcy")).toBe(""));
   it("full flow", () => expect(exp(extractWake("Hey Calcy what is two plus four")!)).toBe("2+4"));
 });
+
+import { historyToCsv } from "@/lib/calc/csv";
+describe("csv export", () => {
+  it("includes expression, result, timestamp and method with escaping", () => {
+    const csv = historyToCsv([{ id: "1", transcript: 'say "hi", ok', normalizedExpression: "-2+3", result: "1", inputMethod: "voice", timestamp: 0 }]);
+    const [head, row] = csv.split("\r\n");
+    expect(head).toBe("Expression,Result,Timestamp,Input method,Transcript");
+    expect(row).toBe(`"'-2+3",1,1970-01-01T00:00:00.000Z,Voice,"say ""hi"", ok"`);
+  });
+});
