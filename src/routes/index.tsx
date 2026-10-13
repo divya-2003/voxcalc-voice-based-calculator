@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { loadHistory, saveHistory, makeRecord, type HistoryRecord } from "@/lib/calc/history";
 import { HistoryList } from "@/components/calc/HistoryList";
 import { CheatSheet } from "@/components/calc/CheatSheet";
+import { WordProblem } from "@/components/calc/WordProblem";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/evaluator";
 import { parseSpeech, extractWake } from "@/lib/calc/speech";
@@ -26,6 +27,10 @@ export const Route = createFileRoute("/")({
 });
 
 const SESSION_KEY = "voicecalc.session.v1";
+const SCI_SHORTCUTS: Record<string, string> = {
+  s: "sin(", c: "cos(", t: "tan(", S: "asin(", C: "acos(", T: "atan(", l: "log(", L: "log(", n: "ln(", N: "ln(",
+  r: "sqrt(", R: "sqrt(", a: "abs(", A: "abs(", q: "^2", Q: "^2", i: "^(-1)", I: "^(-1)", p: "pi", P: "pi", e: "e", E: "e",
+};
 const sciKeys: [string, string, string][] = [
   ["sin", "sin(", "Sine"], ["cos", "cos(", "Cosine"], ["tan", "tan(", "Tangent"], ["log", "log(", "Log base 10"], ["ln", "ln(", "Natural log"],
   ["sin⁻¹", "asin(", "Inverse sine"], ["cos⁻¹", "acos(", "Inverse cosine"], ["tan⁻¹", "atan(", "Inverse tangent"], ["x²", "^2", "Square"], ["xʸ", "^", "Power"],
@@ -194,13 +199,17 @@ function VoiceCalc() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement;
-      if (tgt.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tgt.tagName) || tgt.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
+      const sciTok = SCI_SHORTCUTS[k];
       if (/^[0-9.]$/.test(k) || "+-*/^%()!".includes(k)) { e.preventDefault(); input(k); }
       else if (k === "Enter" || k === "=") { e.preventDefault(); runEval(); }
       else if (k === "Backspace") { e.preventDefault(); backspace(); }
       else if (k === "Escape") { e.preventDefault(); clear(); }
       else if (k === "m" || k === "M") { e.preventDefault(); toggleMic(); }
+      else if (sciTok) { e.preventDefault(); input(sciTok); }
+      else if (k === "d" || k === "D") { e.preventDefault(); setAngle((a) => { const n = a === "deg" ? "rad" : "deg"; setAnnounce(`Angle mode ${n}`); return n; }); }
+      else if (k === "x" || k === "X") { e.preventDefault(); setSci((v) => !v); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -352,7 +361,9 @@ function VoiceCalc() {
           ))}
         </section>
         </div>
-         <p className="mt-4 text-center text-xs text-muted-foreground">Keyboard: 0–9 + − * / ( ) ^ % · Enter · Backspace · Esc · M</p>
+         <p className="mt-4 text-center text-xs text-muted-foreground">Keyboard: 0–9 + − * / ( ) ^ % ! · Enter · Backspace · Esc · M mic</p>
+        <p className="mt-1 text-center text-xs text-muted-foreground">Scientific: S sin · C cos · T tan · Shift+S/C/T inverse · L log · N ln · R √ · A |x| · Q x² · I 1/x · P π · E e · D deg/rad · X sci keys</p>
+        <div className="mt-6"><WordProblem angle={angle} pretty={pretty} onUse={(ex, text) => { setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} /></div>
         <div className="mt-6"><CheatSheet onTry={handleSpeech} /></div>
         <footer className="mt-6 flex gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />

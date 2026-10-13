@@ -1,0 +1,13 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+export type WordProblemResult =
+  | { ok: true; expression: string; steps: string[]; summary: string }
+  | { ok: false; error: string };
+
+export const solveWordProblem = createServerFn({ method: "POST" })
+  .inputValidator((d: { text: string }) => z.object({ text: z.string().trim().min(1).max(2000) }).parse(d))
+  .handler(async ({ data }): Promise<WordProblemResult> => {
+    const { runWordProblem } = await import("./word-problem.server");
+    return runWordProblem(data.text);
+  });
