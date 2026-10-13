@@ -1,4 +1,5 @@
-import { Mic, Keyboard, Trash2 } from "lucide-react";
+import { Mic, Keyboard, Trash2, Download } from "lucide-react";
+import { downloadCsv } from "@/lib/calc/csv";
 import type { HistoryRecord } from "@/lib/calc/history";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -16,6 +17,11 @@ export function HistoryList({ items, pretty, onRecall, onClear, persisted }: {
     <div className="flex h-full min-h-0 flex-col">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-display text-lg font-semibold">History</h2>
+        <div className="flex items-center gap-1">
+        <button disabled={!items.length} onClick={() => downloadCsv(items)} aria-label="Export history as CSV"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40">
+          <Download className="h-3.5 w-3.5" /> CSV
+        </button>
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <button disabled={!items.length}
@@ -36,6 +42,7 @@ export function HistoryList({ items, pretty, onRecall, onClear, persisted }: {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+        </div>
       </div>
       {!persisted && <p className="mb-2 text-xs text-warning">Browser storage unavailable — history is kept only for this session.</p>}
       {items.length === 0 ? (
