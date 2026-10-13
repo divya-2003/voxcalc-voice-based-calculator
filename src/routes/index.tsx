@@ -7,7 +7,7 @@ import { HistoryList } from "@/components/calc/HistoryList";
 import { CheatSheet } from "@/components/calc/CheatSheet";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/evaluator";
-import { parseSpeech } from "@/lib/calc/speech";
+import { parseSpeech, extractWake } from "@/lib/calc/speech";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +52,9 @@ function VoiceCalc() {
   const [persisted, setPersisted] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [lang, setLang] = useState("en-US");
+  const [wake, setWake] = useState(false);
+  const wakeRef = useRef(wake); wakeRef.current = wake;
+  const wakeAt = useRef(0);
   const [announce, setAnnounce] = useState("");
 
   useEffect(() => {
@@ -138,7 +141,16 @@ function VoiceCalc() {
     setExpr(e);
   }, []);
 
-  const handleSpeech = useCallback((text: string) => {
+  const handleSpeech = useCallback((heard: string) => {
+    let text = heard;
+    if (wakeRef.current) {
+      const rest = extractWake(heard);
+      const awaiting = Date.now() - wakeAt.current < 8000;
+      if (rest === null && !awaiting) return; // not addressed to Calcy
+      if (rest === "") { wakeAt.current = Date.now(); say("Yes?"); setStatus({ text: "Calcy is listening…", tone: "info" }); return; }
+      wakeAt.current = 0;
+      if (rest !== null) text = rest;
+    }
     const r = parseSpeech(text);
     if (r.kind === "command") {
       if (r.command === "clear") startOver();
@@ -153,10 +165,23 @@ function VoiceCalc() {
     setJustEval(false);
     setExpr(next);
     setStatus(null);
-    if (r.evaluate || autoCalcRef.current) runEval(next, { method: "voice", transcript: text });
+    if (r.evaluate || autoCalcRef.current || wakeRef.current) {
+      runEval(next, { method: "voice", transcript: heard });
+      if (wakeRef.current) {
+        try { say(`${text} is ${formatNumber(evaluate(next, angleRef.current))}`); }
+        catch (err) { say(err instanceof CalcError ? err.message : "Sorry, I couldn't calculate that"); }
+      }
+    }
   }, [startOver, backspace, runEval]);
 
   const autoCalcRef = useRef(autoCalc); autoCalcRef.current = autoCalc;
+  useEffect(() => {
+    if (!wake) return;
+    speechRef.current?.start();
+    setStatus({ text: "Say “Hey Calcy, what is two plus four?”", tone: "info" });
+    const id = setInterval(() => { const s = speechRef.current; if (s && s.state === "idle") s.start(); }, 3000);
+    return () => clearInterval(id);
+  }, [wake]);
   const speech = useSpeechRecognition(handleSpeech, lang);
   const speechRef = useRef(speech); speechRef.current = speech;
 
@@ -265,6 +290,10 @@ function VoiceCalc() {
                 <input type="checkbox" checked={autoCalc} onChange={(e) => setAutoCalc(e.target.checked)} className="accent-primary" />
                 Auto-calculate voice input
               </label>
+              <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" checked={wake} onChange={(e) => { setWake(e.target.checked); if (!e.target.checked) speechRef.current?.stop(); }} className="accent-primary" />
+                “Hey Calcy” always listening
+              </label>
               <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                 Language
                 <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Speech recognition language"
@@ -345,4 +374,13 @@ function VoiceCalc() {
       </Sheet>
     </main>
   );
+}
+
+function say(text: string) {
+  try {
+    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    const spoken = text.replace(/\*/g, " times ").replace(/\//g, " divided by ").replace(/\^/g, " to the power of ").replace(/-/g, " minus ");
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(spoken));
+  } catch { /* ignore */ }
 }
