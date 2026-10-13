@@ -173,7 +173,6 @@ function VoiceCalc() {
       }
     }
   }, [startOver, backspace, runEval]);
-  const angleRef = useRef(angle); angleRef.current = angle;
 
   const autoCalcRef = useRef(autoCalc); autoCalcRef.current = autoCalc;
   useEffect(() => {
