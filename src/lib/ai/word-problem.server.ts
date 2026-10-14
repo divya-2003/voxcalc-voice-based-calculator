@@ -17,7 +17,7 @@ steps: short numbered-free sentences explaining how the expression was built and
 summary: one sentence stating what the final number represents.`;
 
 export async function runWordProblem(text: string): Promise<WordProblemResult> {
-  const apiKey = process.env.LOVABLE_API_KEY;
+  const apiKey = process.env["LOVABLE_API_KEY"];
   if (!apiKey) return { ok: false, error: "AI is not configured for this app." };
   const runId = createLovableAiGatewayRunIdFetch();
   const provider = createOpenAI({

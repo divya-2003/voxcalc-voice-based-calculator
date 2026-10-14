@@ -10,3 +10,4 @@
 <!-- LOVABLE:END -->
 - Calculator math uses a hand-written recursive-descent parser (src/lib/calc); never eval/new Function, for safety and determinism.
 - Keep the mobile calculator core in a viewport-height flex layout with flexible keypad tracks; supporting history and help remain outside it so equals stays reachable.
+- AI word problems use createServerFn (src/lib/ai/*.functions.ts) with gateway code in *.server.ts; AI expressions are re-checked by the safe parser before use.
