@@ -6,8 +6,9 @@ export type WordProblemResult =
   | { ok: false; error: string };
 
 export const solveWordProblem = createServerFn({ method: "POST" })
-  .inputValidator((d: { text: string }) => z.object({ text: z.string().trim().min(1).max(2000) }).parse(d))
+  .inputValidator((d: { text: string; currency?: string }) =>
+    z.object({ text: z.string().trim().min(1).max(2000), currency: z.string().regex(/^[A-Z]{3}$/).optional() }).parse(d))
   .handler(async ({ data }): Promise<WordProblemResult> => {
     const { runWordProblem } = await import("./word-problem.server");
-    return runWordProblem(data.text);
+    return runWordProblem(data.text, data.currency);
   });
