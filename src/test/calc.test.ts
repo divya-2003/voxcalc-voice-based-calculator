@@ -90,3 +90,17 @@ describe("csv export", () => {
     expect(row).toBe(`"'-2+3",1,1970-01-01T00:00:00.000Z,Voice,"say ""hi"", ok"`);
   });
 });
+
+import { parseX, diff, integrate, toStr, evalX, numericIntegral } from "@/lib/calc/symbolic";
+import { determinant, inverse, multiply } from "@/lib/calc/matrix";
+import { convert } from "@/lib/calc/units";
+describe("advanced tools", () => {
+  it("derivative of x^3 at 2 is 12", () => expect(evalX(diff(parseX("x^3")), 2)).toBeCloseTo(12));
+  it("integral of x^2 from 0 to 3 is 9", () => { const F = integrate(parseX("x^2"))!; expect(evalX(F, 3) - evalX(F, 0)).toBeCloseTo(9); });
+  it("integral formula of 3x^2", () => expect(toStr(integrate(parseX("3x^2"))!)).toContain("x^3"));
+  it("numeric integral fallback", () => expect(numericIntegral(parseX("x*sin(x)"), 0, Math.PI)).toBeCloseTo(Math.PI, 5));
+  it("det [[1,2],[3,4]] = -2", () => expect(determinant([[1, 2], [3, 4]])).toBeCloseTo(-2));
+  it("A * A^-1 = I", () => { const m = multiply([[1, 2], [3, 4]], inverse([[1, 2], [3, 4]])); expect(m[0]![0]).toBeCloseTo(1); expect(m[0]![1]).toBeCloseTo(0); });
+  it("10 km = 6.2137 mi", () => expect(convert("length", 10, "km", "mi")).toBeCloseTo(6.2137, 3));
+  it("100 °C = 212 °F", () => expect(convert("temperature", 100, "°C", "°F")).toBeCloseTo(212));
+});
