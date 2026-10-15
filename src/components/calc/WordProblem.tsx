@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { solveWordProblem } from "@/lib/ai/word-problem.functions";
 import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/evaluator";
 import { parseSpeech } from "@/lib/calc/speech";
+import { parseShopping } from "@/lib/calc/shopping";
 import { formatMoney, CURRENCIES } from "@/lib/calc/currency";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 
@@ -31,10 +32,12 @@ export function WordProblem({ angle, pretty, onUse, lang }: {
     try {
       // 1) Instant: same speech-to-math engine as the mic — free, no AI.
       const local = parseSpeech(q);
-      if (local.kind === "expression") {
+      const shop = parseShopping(q);
+      const localExpr = local.kind === "expression" ? local.expression : shop;
+      if (localExpr) {
         try {
-          const n = evaluate(local.expression, angle);
-          setRes({ expression: local.expression, steps: [], summary: "Answered instantly by the calculator.", value: formatNumber(n), num: n, instant: true });
+          const n = evaluate(localExpr, angle);
+          setRes({ expression: localExpr, steps: [], summary: "Answered instantly by the calculator.", value: formatNumber(n), num: n, instant: true });
           return;
         } catch { /* fall through to AI */ }
       }
