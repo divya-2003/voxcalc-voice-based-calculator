@@ -6,6 +6,7 @@ import { loadHistory, saveHistory, makeRecord, type HistoryRecord } from "@/lib/
 import { HistoryList } from "@/components/calc/HistoryList";
 import { CheatSheet } from "@/components/calc/CheatSheet";
 import { WordProblem } from "@/components/calc/WordProblem";
+import { AdvancedTools, type ToolTab } from "@/components/calc/AdvancedTools";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/evaluator";
 import { parseSpeech, extractWake } from "@/lib/calc/speech";
@@ -61,6 +62,8 @@ function VoiceCalc() {
   const wakeRef = useRef(wake); wakeRef.current = wake;
   const wakeAt = useRef(0);
   const [announce, setAnnounce] = useState("");
+  const [tool, setTool] = useState<ToolTab | null>(null);
+  const [awaitingQ, setAwaitingQ] = useState(false);
 
   useEffect(() => {
     setHistory(loadHistory());
@@ -152,8 +155,8 @@ function VoiceCalc() {
       const rest = extractWake(heard);
       const awaiting = Date.now() - wakeAt.current < 8000;
       if (rest === null && !awaiting) return; // not addressed to Calcy
-      if (rest === "") { wakeAt.current = Date.now(); say("Yes?"); setStatus({ text: "Calcy is listening…", tone: "info" }); return; }
-      wakeAt.current = 0;
+      if (rest === "") { wakeAt.current = Date.now(); setAwaitingQ(true); setTimeout(() => setAwaitingQ(false), 8000); say("Yes?"); setStatus({ text: "Calcy is listening…", tone: "info" }); return; }
+      wakeAt.current = 0; setAwaitingQ(false);
       if (rest !== null) text = rest;
     }
     const r = parseSpeech(text);
@@ -210,6 +213,10 @@ function VoiceCalc() {
       else if (sciTok) { e.preventDefault(); input(sciTok); }
       else if (k === "d" || k === "D") { e.preventDefault(); setAngle((a) => { const n = a === "deg" ? "rad" : "deg"; setAnnounce(`Angle mode ${n}`); return n; }); }
       else if (k === "x" || k === "X") { e.preventDefault(); setSci((v) => !v); }
+      else if (k === "g" || k === "G") { e.preventDefault(); setTool("integral"); }
+      else if (k === "v" || k === "V") { e.preventDefault(); setTool("derivative"); }
+      else if (k === "k" || k === "K") { e.preventDefault(); setTool("matrix"); }
+      else if (k === "u" || k === "U") { e.preventDefault(); setTool("units"); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -303,6 +310,20 @@ function VoiceCalc() {
                 <input type="checkbox" checked={wake} onChange={(e) => { setWake(e.target.checked); if (!e.target.checked) speechRef.current?.stop(); }} className="accent-primary" />
                 “Hey Calcy” always listening
               </label>
+              {wake && (
+                <div role="status" className={cn("mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium",
+                  ms === "denied" || ms === "unsupported" || speech.error ? "border-destructive/50 text-destructive"
+                  : awaitingQ ? "border-warning/50 text-warning" : ms === "listening" || ms === "processing" ? "border-success/50 text-success" : "border-border text-muted-foreground")}>
+                  <span className={cn("h-2 w-2 rounded-full",
+                    ms === "denied" || ms === "unsupported" || speech.error ? "bg-destructive"
+                    : awaitingQ ? "animate-pulse bg-warning motion-reduce:animate-none" : ms === "listening" || ms === "processing" ? "bg-success" : "bg-muted-foreground")} />
+                  {ms === "unsupported" ? "Voice isn't supported in this browser"
+                    : ms === "denied" ? "Needs microphone permission — allow it in your browser"
+                    : speech.error ? `Mic problem: ${speech.error}`
+                    : awaitingQ ? "Waiting for your question…"
+                    : ms === "listening" || ms === "processing" ? "Ready — say “Hey Calcy”" : "Starting the microphone…"}
+                </div>
+              )}
               <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                 Language
                 <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Speech recognition language"
@@ -363,7 +384,12 @@ function VoiceCalc() {
         </div>
          <p className="mt-4 text-center text-xs text-muted-foreground">Keyboard: 0–9 + − * / ( ) ^ % ! · Enter · Backspace · Esc · M mic</p>
         <p className="mt-1 text-center text-xs text-muted-foreground">Scientific: S sin · C cos · T tan · Shift+S/C/T inverse · L log · N ln · R √ · A |x| · Q x² · I 1/x · P π · E e · D deg/rad · X sci keys</p>
-        <div className="mt-6"><WordProblem angle={angle} pretty={pretty} onUse={(ex, text) => { setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} /></div>
+        <p className="mt-1 text-center text-xs text-muted-foreground">Advanced: G integral · V derivative · K matrix · U units</p>
+        <div className="mt-6">
+          {tool ? <AdvancedTools tab={tool} onTab={setTool} onResult={(label, v) => { const val = formatNumber(v); setExpr(String(val)); setResult(val); setJustEval(true); setAnnounce(`Result: ${val}`); addHistory(makeRecord({ transcript: label, normalizedExpression: label, result: val, inputMethod: "manual" })); }} />
+            : <button onClick={() => setTool("integral")} className="w-full rounded-2xl border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Open advanced tools: integral, derivative, matrix, units</button>}
+        </div>
+        <div className="mt-6"><WordProblem lang={lang} angle={angle} pretty={pretty} onUse={(ex, text) => { setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} /></div>
         <div className="mt-6"><CheatSheet onTry={handleSpeech} /></div>
         <footer className="mt-6 flex gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />

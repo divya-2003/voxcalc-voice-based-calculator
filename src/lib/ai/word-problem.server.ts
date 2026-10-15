@@ -16,7 +16,7 @@ No variables, units, commas in numbers, "=" or words in the expression. If the r
 steps: short numbered-free sentences explaining how the expression was built and evaluated step by step (max 6).
 summary: one sentence stating what the final number represents.`;
 
-export async function runWordProblem(text: string): Promise<WordProblemResult> {
+export async function runWordProblem(text: string, currency?: string): Promise<WordProblemResult> {
   const apiKey = process.env["LOVABLE_API_KEY"];
   if (!apiKey) return { ok: false, error: "AI is not configured for this app." };
   const runId = createLovableAiGatewayRunIdFetch();
@@ -29,7 +29,7 @@ export async function runWordProblem(text: string): Promise<WordProblemResult> {
   try {
     const result = streamText({
       model: provider.responses("openai/gpt-6-astra"),
-      instructions: INSTRUCTIONS,
+      instructions: INSTRUCTIONS + (currency ? `\nThe user wants money answers in ${currency}; mention ${currency} in the summary. Do not convert currencies — keep the numbers as given.` : ""),
       messages: [{ role: "user", content: text }],
       output: Output.object({ schema }),
       maxRetries: 0,
