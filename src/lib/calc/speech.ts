@@ -14,7 +14,22 @@ const UNITS: Record<string, number> = {
 const TENS: Record<string, number> = {
   twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 };
-const SCALES: Record<string, number> = { thousand: 1e3, million: 1e6, billion: 1e9 };
+const SCALES: Record<string, number> = { thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, crore: 1e7, crores: 1e7, million: 1e6, billion: 1e9 };
+
+/** Replaces runs of spoken number words with digits ("forty five" -> "45"). */
+export function numberWordsToDigits(text: string): string {
+  const words = text.split(" ");
+  const out: string[] = [];
+  let group: string[] = [];
+  const flush = () => { if (group.length) out.push(String(wordsToNumber(group))); group = []; };
+  words.forEach((w, k) => {
+    if (isNumWord(w)) group.push(w);
+    else if (w === "and" && group.length && isNumWord(words[k + 1] ?? "")) { /* skip */ }
+    else { flush(); out.push(w); }
+  });
+  flush();
+  return out.join(" ");
+}
 
 // Longest phrases first.
 const PHRASES: [RegExp, string][] = [
