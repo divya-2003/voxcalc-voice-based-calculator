@@ -32,7 +32,7 @@ export function AdvancedTools({ tab, onTab, onResult }: { tab: ToolTab; onTab: (
   );
 }
 
-function Out({ error, formula, value }: { error?: string | null; formula?: string | null; value?: string | null }) {
+function Out({ error, formula, value }: { error?: string | null | undefined; formula?: string | null | undefined; value?: string | null | undefined }) {
   return (
     <div aria-live="polite" className="mt-2 text-sm">
       {error && <p className="text-destructive">{error}</p>}
@@ -44,7 +44,7 @@ function Out({ error, formula, value }: { error?: string | null; formula?: strin
 
 function Integral({ onResult }: { onResult: (l: string, v: number) => void }) {
   const [f, setF] = useState("x^2"); const [a, setA] = useState("0"); const [b, setB] = useState("3");
-  const [o, setO] = useState<{ error?: string; formula?: string | null; value?: string }>({});
+  const [o, setO] = useState<{ error?: string; formula?: string | null; value?: string | undefined }>({});
   const run = () => {
     try {
       const n = parseX(f);
@@ -76,7 +76,7 @@ function Integral({ onResult }: { onResult: (l: string, v: number) => void }) {
 
 function Derivative({ onResult }: { onResult: (l: string, v: number) => void }) {
   const [f, setF] = useState("x^3 + sin(x)"); const [at, setAt] = useState("2");
-  const [o, setO] = useState<{ error?: string; formula?: string; value?: string }>({});
+  const [o, setO] = useState<{ error?: string; formula?: string; value?: string | undefined }>({});
   const run = () => {
     try {
       const n = parseX(f);

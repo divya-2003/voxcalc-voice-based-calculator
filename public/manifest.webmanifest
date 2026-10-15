@@ -1,0 +1,10 @@
+{
+  "name": "VoiceCalc — Hey Calcy",
+  "short_name": "VoiceCalc",
+  "description": "Calculate by speaking or typing. Say “Hey Calcy” while the app is open.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f172a",
+  "icons": [{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}

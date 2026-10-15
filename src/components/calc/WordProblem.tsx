@@ -39,7 +39,7 @@ export function WordProblem({ angle, pretty, onUse, lang }: {
         } catch { /* fall through to AI */ }
       }
       // 2) Real word problem: AI turns it into an expression.
-      const r = await solve({ data: { text: q, currency: currency === "none" ? undefined : currency } });
+      const r = await solve({ data: currency === "none" ? { text: q } : { text: q, currency } });
       if (!r.ok) { setError(r.error); return; }
       try {
         const n = evaluate(r.expression, "deg");
