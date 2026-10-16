@@ -1,6 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Moon, Sun, Delete, History, ShieldCheck, RotateCcw } from "lucide-react";
+import { Mic, MicOff, Moon, Sun, Delete, History, ShieldCheck, RotateCcw, Cloud, CloudOff } from "lucide-react";
+import { useCloudSync } from "@/hooks/use-cloud-sync";
+import { uploadHistory, clearCloudHistory } from "@/lib/sync/cloud-sync";
 import { Button } from "@/components/ui/button";
 import { loadHistory, saveHistory, makeRecord, type HistoryRecord } from "@/lib/calc/history";
 import { HistoryList } from "@/components/calc/HistoryList";
@@ -83,10 +85,29 @@ function VoiceCalc() {
     if (!restored) return;
     try { localStorage.setItem(SESSION_KEY, JSON.stringify({ expr, result, justEval })); } catch { /* storage full */ }
   }, [expr, result, justEval, restored]);
+  const historyRef = useRef(history); historyRef.current = history;
+  const userRef = useRef<string | null>(null);
+  const sync = useCloudSync({
+    getLocal: () => historyRef.current,
+    setHistory: (h) => { setHistory(h); setPersisted(saveHistory(h)); },
+    settings: { dark, lang, autoCalc, angle, sci },
+    applySettings: (s) => {
+      if (typeof s.dark === "boolean") setDark(s.dark);
+      if (typeof s.lang === "string") setLang(s.lang);
+      if (typeof s.autoCalc === "boolean") setAutoCalc(s.autoCalc);
+      if (s.angle === "deg" || s.angle === "rad") setAngle(s.angle);
+      if (typeof s.sci === "boolean") setSci(s.sci);
+    },
+  });
+  userRef.current = sync.userId;
   const addHistory = useCallback((rec: HistoryRecord) => {
     setHistory((h) => { const next = [rec, ...h]; setPersisted(saveHistory(next)); return next; });
+    if (userRef.current) uploadHistory(userRef.current, [rec]).catch(() => {});
   }, []);
-  const clearHistory = useCallback(() => { setHistory([]); setPersisted(saveHistory([])); }, []);
+  const clearHistory = useCallback(() => {
+    setHistory([]); setPersisted(saveHistory([]));
+    if (userRef.current) clearCloudHistory(userRef.current).catch(() => {});
+  }, []);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
@@ -270,6 +291,19 @@ function VoiceCalc() {
               className="flex h-10 w-10 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden">
               <History className="h-4 w-4" />
             </button>
+            {sync.userId ? (
+              <button onClick={() => sync.signOut()} title={`Signed in${sync.name ? ` as ${sync.name}` : ""} · ${sync.state === "synced" ? "Synced" : sync.state === "syncing" ? "Syncing…" : "Sync problem"} · click to sign out`}
+                aria-label="Sign out"
+                className="flex h-10 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {sync.state === "error" ? <CloudOff className="h-4 w-4 text-destructive" /> : <Cloud className={cn("h-4 w-4", sync.state === "synced" ? "text-success" : "text-muted-foreground")} />}
+                <span className="hidden max-w-24 truncate sm:inline">{sync.name ?? "Account"}</span>
+              </button>
+            ) : (
+              <Link to="/auth" aria-label="Sign in to sync"
+                className="flex h-10 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Cloud className="h-4 w-4" /><span className="hidden sm:inline">Sync</span>
+              </Link>
+            )}
             <button onClick={() => setDark((d) => !d)} aria-label="Toggle theme"
               className="flex h-10 w-10 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
