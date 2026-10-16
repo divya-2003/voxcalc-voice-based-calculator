@@ -13,3 +13,4 @@
 - AI word problems use createServerFn (src/lib/ai/*.functions.ts) with gateway code in *.server.ts; AI expressions are re-checked by the safe parser before use.
 - Integrals/derivatives use src/lib/calc/symbolic.ts (own x-expression parser with formula + numeric fallback); matrix and unit math live in matrix.ts/units.ts — keeps all math eval-free and testable.
 - Word problem Solve tries the deterministic speech-to-math parser first and only calls AI when it can't answer — saves AI usage.
+- Shopping word problems (qty at price each, % off, GST) are parsed deterministically in src/lib/calc/shopping.ts before AI — instant and free.
