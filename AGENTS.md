@@ -14,3 +14,4 @@
 - Integrals/derivatives use src/lib/calc/symbolic.ts (own x-expression parser with formula + numeric fallback); matrix and unit math live in matrix.ts/units.ts — keeps all math eval-free and testable.
 - Word problem Solve tries the deterministic speech-to-math parser first and only calls AI when it can't answer — saves AI usage.
 - Shopping word problems (qty at price each, % off, GST) are parsed deterministically in src/lib/calc/shopping.ts before AI — instant and free.
+- Cross-device sync is optional: localStorage stays the source while signed out; signed-in users merge local+cloud history (src/lib/sync, hooks/use-cloud-sync.ts) via RLS-scoped tables with realtime.
