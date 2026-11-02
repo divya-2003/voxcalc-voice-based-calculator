@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/
 import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/evaluator";
 import { parseSpeech, extractWake } from "@/lib/calc/speech";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
+import { CURRENCIES } from "@/lib/calc/currency";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/")({
 });
 
 const SESSION_KEY = "voicecalc.session.v1";
+const CUR_KEY = "voicecalc.currency.v1";
 const SCI_SHORTCUTS: Record<string, string> = {
   s: "sin(", c: "cos(", t: "tan(", S: "asin(", C: "acos(", T: "atan(", l: "log(", L: "log(", n: "ln(", N: "ln(",
   r: "sqrt(", R: "sqrt(", a: "abs(", A: "abs(", q: "^2", Q: "^2", i: "^(-1)", I: "^(-1)", p: "pi", P: "pi", e: "e", E: "e",
@@ -47,7 +49,7 @@ function VoiceCalc() {
   const [result, setResult] = useState("0");
   const [status, setStatus] = useState<{ text: string; tone: "info" | "error" | "warn" } | null>(null);
   const [justEval, setJustEval] = useState(false);
-  const [autoCalc, setAutoCalc] = useState(true);
+  const [currency, setCurrency] = useState("none");
   const [dark, setDark] = useState(false);
   const [sci, setSci] = useState(false);
   const [angle, setAngle] = useState<AngleMode>("deg");
@@ -60,8 +62,6 @@ function VoiceCalc() {
   const [persisted, setPersisted] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [lang, setLang] = useState("en-US");
-  const [wake, setWake] = useState(false);
-  const wakeRef = useRef(wake); wakeRef.current = wake;
   const wakeAt = useRef(0);
   const [announce, setAnnounce] = useState("");
   const [tool, setTool] = useState<ToolTab | null>(null);
@@ -70,6 +70,7 @@ function VoiceCalc() {
   useEffect(() => {
     setHistory(loadHistory());
     try {
+      const c = localStorage.getItem(CUR_KEY); if (c) setCurrency(c);
       const raw = localStorage.getItem(SESSION_KEY);
       if (raw) {
         const ss = JSON.parse(raw) as { expr?: string; result?: string; justEval?: boolean };
@@ -90,13 +91,13 @@ function VoiceCalc() {
   const sync = useCloudSync({
     getLocal: () => historyRef.current,
     setHistory: (h) => { setHistory(h); setPersisted(saveHistory(h)); },
-    settings: { dark, lang, autoCalc, angle, sci },
+    settings: { dark, lang, angle, sci, currency },
     applySettings: (s) => {
       if (typeof s.dark === "boolean") setDark(s.dark);
       if (typeof s.lang === "string") setLang(s.lang);
-      if (typeof s.autoCalc === "boolean") setAutoCalc(s.autoCalc);
       if (s.angle === "deg" || s.angle === "rad") setAngle(s.angle);
       if (typeof s.sci === "boolean") setSci(s.sci);
+      if (typeof s.currency === "string" && (s.currency === "none" || CURRENCIES.some(([c]) => c === s.currency))) setCurrency(s.currency);
     },
   });
   userRef.current = sync.userId;
@@ -108,6 +109,7 @@ function VoiceCalc() {
     setHistory([]); setPersisted(saveHistory([]));
     if (userRef.current) clearCloudHistory(userRef.current).catch(() => {});
   }, []);
+  const pickCurrency = useCallback((c: string) => { setCurrency(c); try { localStorage.setItem(CUR_KEY, c); } catch { /* ignore */ } }, []);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
@@ -171,15 +173,12 @@ function VoiceCalc() {
   }, []);
 
   const handleSpeech = useCallback((heard: string) => {
-    let text = heard;
-    if (wakeRef.current) {
-      const rest = extractWake(heard);
-      const awaiting = Date.now() - wakeAt.current < 8000;
-      if (rest === null && !awaiting) return; // not addressed to Calcy
-      if (rest === "") { wakeAt.current = Date.now(); setAwaitingQ(true); setTimeout(() => setAwaitingQ(false), 8000); say("Yes?"); setStatus({ text: "Calcy is listening…", tone: "info" }); return; }
-      wakeAt.current = 0; setAwaitingQ(false);
-      if (rest !== null) text = rest;
-    }
+    const rest = extractWake(heard);
+    const awaiting = Date.now() - wakeAt.current < 8000;
+    if (rest === null && !awaiting) return; // not addressed to Calcy
+    if (rest === "") { wakeAt.current = Date.now(); setAwaitingQ(true); setTimeout(() => setAwaitingQ(false), 8000); say("Yes?"); setStatus({ text: "Calcy is listening…", tone: "info" }); return; }
+    wakeAt.current = 0; setAwaitingQ(false);
+    const text = rest ?? heard; // follow-up inside the waiting window
     const r = parseSpeech(text);
     if (r.kind === "command") {
       if (r.command === "clear") startOver();
@@ -194,25 +193,20 @@ function VoiceCalc() {
     setJustEval(false);
     setExpr(next);
     setStatus(null);
-    if (r.evaluate || autoCalcRef.current || wakeRef.current) {
-      runEval(next, { method: "voice", transcript: heard });
-      if (wakeRef.current) {
-        try { say(`${text} is ${formatNumber(evaluate(next, angleRef.current))}`); }
-        catch (err) { say(err instanceof CalcError ? err.message : "Sorry, I couldn't calculate that"); }
-      }
-    }
+    runEval(next, { method: "voice", transcript: heard });
+    try { say(`${text} is ${formatNumber(evaluate(next, angleRef.current))}`); }
+    catch (err) { say(err instanceof CalcError ? err.message : "Sorry, I couldn't calculate that"); }
   }, [startOver, backspace, runEval]);
 
-  const autoCalcRef = useRef(autoCalc); autoCalcRef.current = autoCalc;
+  // Hey Calcy is always on: start listening as soon as the page opens and keep it alive.
+  const speech = useSpeechRecognition(handleSpeech, lang);
+  const speechRef = useRef(speech); speechRef.current = speech;
   useEffect(() => {
-    if (!wake) return;
     speechRef.current?.start();
     setStatus({ text: "Say “Hey Calcy, what is two plus four?”", tone: "info" });
     const id = setInterval(() => { const s = speechRef.current; if (s && s.state === "idle") s.start(); }, 3000);
     return () => clearInterval(id);
-  }, [wake]);
-  const speech = useSpeechRecognition(handleSpeech, lang);
-  const speechRef = useRef(speech); speechRef.current = speech;
+  }, []);
 
   const toggleMic = useCallback(() => {
     const s = speechRef.current;
@@ -320,63 +314,48 @@ function VoiceCalc() {
           </div>
         </section>
 
-         <section aria-label="Voice input" className="calculator-voice mb-4 rounded-2xl border border-border bg-card p-4">
-          <div className="flex items-center gap-4">
-            <div className="relative">
+         <section aria-label="Voice input" className="calculator-voice mb-2 rounded-xl border border-border bg-card px-3 py-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="relative shrink-0">
               {ms === "listening" && <span className="absolute inset-0 animate-ping rounded-full motion-reduce:animate-none bg-listening/40" />}
               <button onClick={toggleMic} disabled={ms === "unsupported" || ms === "denied"} aria-label={micLabel}
-                className={cn("relative flex h-16 w-16 items-center justify-center rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95",
-                  ms === "listening" ? "bg-listening text-listening-foreground ring-4 ring-listening/30"
-                  : ms === "processing" ? "animate-pulse motion-reduce:animate-none bg-warning text-background"
-                  : ms === "idle" ? "bg-primary text-primary-foreground hover:opacity-90"
-                  : "cursor-not-allowed bg-muted text-muted-foreground")}>
-                {ms === "unsupported" || ms === "denied" ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+                className={cn("relative flex h-10 w-10 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95",
+                  ms === "listening" ? "bg-listening text-listening-foreground ring-2 ring-listening/30"
+                    : ms === "processing" ? "animate-pulse motion-reduce:animate-none bg-warning text-background"
+                    : ms === "idle" ? "bg-primary text-primary-foreground hover:opacity-90"
+                    : "cursor-not-allowed bg-muted text-muted-foreground")}>
+                {ms === "unsupported" || ms === "denied" ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               </button>
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">{micLabel}</div>
-              <div className="text-xs text-muted-foreground">Press M or tap the mic</div>
-              <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" checked={autoCalc} onChange={(e) => setAutoCalc(e.target.checked)} className="accent-primary" />
-                Auto-calculate voice input
-              </label>
-              <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" checked={wake} onChange={(e) => { setWake(e.target.checked); if (!e.target.checked) speechRef.current?.stop(); }} className="accent-primary" />
-                “Hey Calcy” always listening
-              </label>
-              {wake && (
-                <div role="status" className={cn("mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium",
-                  ms === "denied" || ms === "unsupported" || speech.error ? "border-destructive/50 text-destructive"
-                  : awaitingQ ? "border-warning/50 text-warning" : ms === "listening" || ms === "processing" ? "border-success/50 text-success" : "border-border text-muted-foreground")}>
-                  <span className={cn("h-2 w-2 rounded-full",
-                    ms === "denied" || ms === "unsupported" || speech.error ? "bg-destructive"
-                    : awaitingQ ? "animate-pulse bg-warning motion-reduce:animate-none" : ms === "listening" || ms === "processing" ? "bg-success" : "bg-muted-foreground")} />
-                  {ms === "unsupported" ? "Voice isn't supported in this browser"
-                    : ms === "denied" ? "Needs microphone permission — allow it in your browser"
-                    : speech.error ? `Mic problem: ${speech.error}`
-                    : awaitingQ ? "Waiting for your question…"
-                    : ms === "listening" || ms === "processing" ? "Ready — say “Hey Calcy”" : "Starting the microphone…"}
-                </div>
-              )}
-              <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                Language
-                <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Speech recognition language"
-                  className="rounded-md border border-border bg-background px-1.5 py-0.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <option value="en-US">English (US)</option>
-                  <option value="en-GB">English (UK)</option>
-                  <option value="en-IN">English (India)</option>
-                  <option value="en-AU">English (Australia)</option>
-                  <option value="en-CA">English (Canada)</option>
-                </select>
-              </label>
+            <div className="min-w-40 flex-1">
+              <div className="text-xs font-medium">{micLabel}</div>
+              <div role="status" className={cn("text-xs",
+                ms === "denied" || ms === "unsupported" || speech.error ? "text-destructive"
+                  : awaitingQ ? "text-warning" : ms === "listening" || ms === "processing" ? "text-success" : "text-muted-foreground")}>
+                {ms === "unsupported" ? "Voice isn't supported here — the keypad works fully."
+                  : ms === "denied" ? "Needs microphone permission — allow it in your browser."
+                  : speech.error ? `Mic problem: ${speech.error}`
+                  : awaitingQ ? "Waiting for your question…"
+                  : ms === "listening" || ms === "processing" ? "Ready — say “Hey Calcy”" : "Starting the microphone…"}
+              </div>
             </div>
+            <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+              Language
+              <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Speech recognition language"
+                className="rounded-md border border-border bg-background px-1.5 py-0.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <option value="en-US">English (US)</option>
+                <option value="en-GB">English (UK)</option>
+                <option value="en-IN">English (India)</option>
+                <option value="en-AU">English (Australia)</option>
+                <option value="en-CA">English (Canada)</option>
+              </select>
+            </label>
           </div>
-          <div aria-label="Live transcript" className="mt-3 min-h-12 rounded-lg border border-border bg-background/50 p-3 text-sm">
-            {speech.interim ? <span className="italic text-muted-foreground">{speech.interim}</span>
-              : speech.finalText ? <span>“{speech.finalText}”</span>
-              : <span className="text-muted-foreground">{ms === "unsupported" ? "Your browser doesn't support speech recognition. Try Chrome or Edge — the keypad works fully." : "Try “twenty five times four equals”"}</span>}
+          <div aria-label="Live transcript" className="mt-1.5 flex min-h-7 items-center overflow-hidden rounded-lg border border-border bg-background/50 px-2.5 py-1 text-xs">
+            {speech.interim ? <span className="truncate italic text-muted-foreground">{speech.interim}</span>
+              : speech.finalText ? <span className="truncate">“{speech.finalText}”</span>
+              : <span className="truncate text-muted-foreground">{ms === "unsupported" ? "Speech recognition unavailable — try Chrome or Edge." : "Try “Hey Calcy, what is two plus four?”"}</span>}
           </div>
-          {speech.error && <p className="mt-2 text-xs text-warning">{speech.error}</p>}
         </section>
 
          <div className="calculator-toolbar mb-2 flex items-center justify-between">
@@ -423,7 +402,7 @@ function VoiceCalc() {
           {tool ? <AdvancedTools tab={tool} onTab={setTool} onResult={(label, v) => { const val = formatNumber(v); setExpr(String(val)); setResult(val); setJustEval(true); setAnnounce(`Result: ${val}`); addHistory(makeRecord({ transcript: label, normalizedExpression: label, result: val, inputMethod: "manual" })); }} />
             : <button onClick={() => setTool("integral")} className="w-full rounded-2xl border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Open advanced tools: integral, derivative, matrix, units</button>}
         </div>
-        <div className="mt-6"><WordProblem lang={lang} angle={angle} pretty={pretty} onUse={(ex, text) => { setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} /></div>
+        <div className="mt-6"><WordProblem lang={lang} angle={angle} pretty={pretty} currency={currency} onCurrencyChange={pickCurrency} onUse={(ex, text) => { setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} /></div>
         <div className="mt-6"><CheatSheet onTry={handleSpeech} /></div>
         <footer className="mt-6 flex gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />

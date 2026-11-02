@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { HISTORY_LIMIT, type HistoryRecord } from "@/lib/calc/history";
 
-export type SyncedSettings = { dark?: boolean; lang?: string; autoCalc?: boolean; angle?: "deg" | "rad"; sci?: boolean };
+export type SyncedSettings = { dark?: boolean; lang?: string; autoCalc?: boolean; angle?: "deg" | "rad"; sci?: boolean; currency?: string };
 
 type Row = { id: string; user_id: string; transcript: string | null; normalized_expression: string; result: string; input_method: string; ts: number };
 const toRow = (r: HistoryRecord, user_id: string): Row => ({
