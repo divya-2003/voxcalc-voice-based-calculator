@@ -15,3 +15,5 @@
 - Word problem Solve tries the deterministic speech-to-math parser first and only calls AI when it can't answer — saves AI usage.
 - Shopping word problems (qty at price each, % off, GST) are parsed deterministically in src/lib/calc/shopping.ts before AI — instant and free.
 - Cross-device sync is optional: localStorage stays the source while signed out; signed-in users merge local+cloud history (src/lib/sync, hooks/use-cloud-sync.ts) via RLS-scoped tables with realtime.
+- Hey Calcy is always on: speech recognition auto-starts when the page opens and only wake-worded speech acts; there is no always-listening switch and no large voice showcase card — voice controls live in a compact bar (mic button, status line, language, transcript).
+- Calculator preferences sync through calc_settings (SyncedSettings): dark, lang, angle, sci, and word-problem currency; word-problem currency state is owned by src/routes/index.tsx, not WordProblem or localStorage-only logic.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Sparkles, Loader2, Mic, Square, Zap } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { solveWordProblem } from "@/lib/ai/word-problem.functions";
@@ -8,23 +8,19 @@ import { parseShopping } from "@/lib/calc/shopping";
 import { formatMoney, CURRENCIES } from "@/lib/calc/currency";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 
-const CUR_KEY = "voicecalc.currency.v1";
-
-export function WordProblem({ angle, pretty, onUse, lang }: {
+export function WordProblem({ angle, pretty, onUse, lang, currency, onCurrencyChange }: {
   angle: AngleMode;
   pretty: (e: string) => string;
   onUse: (expression: string, text: string) => void;
   lang: string;
+  currency: string;
+  onCurrencyChange: (currency: string) => void;
 }) {
   const solve = useServerFn(solveWordProblem);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [currency, setCurrency] = useState("none");
   const [res, setRes] = useState<{ expression: string; steps: string[]; summary: string; value: string; instant: boolean; num: number } | null>(null);
-
-  useEffect(() => { try { const c = localStorage.getItem(CUR_KEY); if (c) setCurrency(c); } catch { /* ignore */ } }, []);
-  const pickCurrency = (c: string) => { setCurrency(c); try { localStorage.setItem(CUR_KEY, c); } catch { /* ignore */ } };
 
   const submit = async (q = text) => {
     if (!q.trim() || busy) return;
@@ -83,7 +79,7 @@ export function WordProblem({ angle, pretty, onUse, lang }: {
         )}
         <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
           Currency
-          <select value={currency} onChange={(e) => pickCurrency(e.target.value)} aria-label="Answer currency"
+          <select value={currency} onChange={(e) => onCurrencyChange(e.target.value)} aria-label="Answer currency"
             className="rounded-md border border-border bg-background px-1.5 py-1 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <option value="none">None</option>
             {CURRENCIES.map(([c, n]) => <option key={c} value={c}>{c} — {n}</option>)}
