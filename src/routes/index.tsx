@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/
 import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/evaluator";
 import { parseSpeech, extractWake } from "@/lib/calc/speech";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
+import { CURRENCIES } from "@/lib/calc/currency";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/")({
 });
 
 const SESSION_KEY = "voicecalc.session.v1";
+const CUR_KEY = "voicecalc.currency.v1";
 const SCI_SHORTCUTS: Record<string, string> = {
   s: "sin(", c: "cos(", t: "tan(", S: "asin(", C: "acos(", T: "atan(", l: "log(", L: "log(", n: "ln(", N: "ln(",
   r: "sqrt(", R: "sqrt(", a: "abs(", A: "abs(", q: "^2", Q: "^2", i: "^(-1)", I: "^(-1)", p: "pi", P: "pi", e: "e", E: "e",
@@ -47,7 +49,7 @@ function VoiceCalc() {
   const [result, setResult] = useState("0");
   const [status, setStatus] = useState<{ text: string; tone: "info" | "error" | "warn" } | null>(null);
   const [justEval, setJustEval] = useState(false);
-  const [autoCalc, setAutoCalc] = useState(true);
+  const [currency, setCurrency] = useState("none");
   const [dark, setDark] = useState(false);
   const [sci, setSci] = useState(false);
   const [angle, setAngle] = useState<AngleMode>("deg");
@@ -60,8 +62,6 @@ function VoiceCalc() {
   const [persisted, setPersisted] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [lang, setLang] = useState("en-US");
-  const [wake, setWake] = useState(false);
-  const wakeRef = useRef(wake); wakeRef.current = wake;
   const wakeAt = useRef(0);
   const [announce, setAnnounce] = useState("");
   const [tool, setTool] = useState<ToolTab | null>(null);
@@ -70,6 +70,7 @@ function VoiceCalc() {
   useEffect(() => {
     setHistory(loadHistory());
     try {
+      const c = localStorage.getItem(CUR_KEY); if (c) setCurrency(c);
       const raw = localStorage.getItem(SESSION_KEY);
       if (raw) {
         const ss = JSON.parse(raw) as { expr?: string; result?: string; justEval?: boolean };
@@ -90,13 +91,13 @@ function VoiceCalc() {
   const sync = useCloudSync({
     getLocal: () => historyRef.current,
     setHistory: (h) => { setHistory(h); setPersisted(saveHistory(h)); },
-    settings: { dark, lang, autoCalc, angle, sci },
+    settings: { dark, lang, angle, sci, currency },
     applySettings: (s) => {
       if (typeof s.dark === "boolean") setDark(s.dark);
       if (typeof s.lang === "string") setLang(s.lang);
-      if (typeof s.autoCalc === "boolean") setAutoCalc(s.autoCalc);
       if (s.angle === "deg" || s.angle === "rad") setAngle(s.angle);
       if (typeof s.sci === "boolean") setSci(s.sci);
+      if (typeof s.currency === "string" && (s.currency === "none" || CURRENCIES.some(([c]) => c === s.currency))) setCurrency(s.currency);
     },
   });
   userRef.current = sync.userId;
@@ -108,6 +109,7 @@ function VoiceCalc() {
     setHistory([]); setPersisted(saveHistory([]));
     if (userRef.current) clearCloudHistory(userRef.current).catch(() => {});
   }, []);
+  const pickCurrency = useCallback((c: string) => { setCurrency(c); try { localStorage.setItem(CUR_KEY, c); } catch { /* ignore */ } }, []);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
