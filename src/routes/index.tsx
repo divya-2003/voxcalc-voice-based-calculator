@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Moon, Sun, Delete, History, ShieldCheck, RotateCcw, Cloud, CloudOff } from "lucide-react";
+import { Mic, MicOff, Moon, Sun, Delete, ShieldCheck, RotateCcw, Cloud, CloudOff, Menu } from "lucide-react";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
 import { uploadHistory, clearCloudHistory } from "@/lib/sync/cloud-sync";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,8 @@ export const Route = createFileRoute("/")({
 
 const SESSION_KEY = "voicecalc.session.v1";
 const CUR_KEY = "voicecalc.currency.v1";
+type MenuSection = "history" | "word" | "commands" | "tools" | "help";
+const MENU_SECTIONS: [MenuSection, string][] = [["history", "History"], ["word", "Word problem"], ["commands", "Voice commands"], ["tools", "Tools"], ["help", "Help"]];
 const SCI_SHORTCUTS: Record<string, string> = {
   s: "sin(", c: "cos(", t: "tan(", S: "asin(", C: "acos(", T: "atan(", l: "log(", L: "log(", n: "ln(", N: "ln(",
   r: "sqrt(", R: "sqrt(", a: "abs(", A: "abs(", q: "^2", Q: "^2", i: "^(-1)", I: "^(-1)", p: "pi", P: "pi", e: "e", E: "e",
@@ -60,7 +62,10 @@ function VoiceCalc() {
   const justEvalRef = useRef(justEval); justEvalRef.current = justEval;
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [persisted, setPersisted] = useState(true);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuSection, setMenuSection] = useState<MenuSection>("history");
+  const [armed, setArmed] = useState(false);
+  const armedRef = useRef(armed); armedRef.current = armed;
   const [lang, setLang] = useState("en-US");
   const wakeAt = useRef(0);
   const [announce, setAnnounce] = useState("");
@@ -134,7 +139,7 @@ function VoiceCalc() {
   const recall = useCallback((rec: HistoryRecord) => {
     setExpr(rec.normalizedExpression); setResult(rec.result); setJustEval(false);
     setStatus({ text: "Recalled from history", tone: "info" });
-    setHistoryOpen(false);
+    setMenuOpen(false);
   }, []);
 
   const input = useCallback((tok: string) => {
@@ -172,19 +177,23 @@ function VoiceCalc() {
     setExpr(e);
   }, []);
 
-  const handleSpeech = useCallback((heard: string) => {
-    const rest = extractWake(heard);
-    const awaiting = Date.now() - wakeAt.current < 8000;
-    if (rest === null && !awaiting) return; // not addressed to Calcy
-    if (rest === "") { wakeAt.current = Date.now(); setAwaitingQ(true); setTimeout(() => setAwaitingQ(false), 8000); say("Yes?"); setStatus({ text: "Calcy is listening…", tone: "info" }); return; }
-    wakeAt.current = 0; setAwaitingQ(false);
-    const text = rest ?? heard; // follow-up inside the waiting window
+  const handleSpeech = useCallback((heard: string, direct = false) => {
+    let text = heard;
+    if (!direct) {
+      if (!armedRef.current) return; // Calcy isn't activated — the mic should not be listening
+      const rest = extractWake(heard);
+      const awaiting = Date.now() - wakeAt.current < 8000;
+      if (rest === null && !awaiting) return; // not addressed to Calcy
+      if (rest === "") { wakeAt.current = Date.now(); setAwaitingQ(true); setTimeout(() => setAwaitingQ(false), 8000); say("Yes?"); setStatus({ text: "Calcy is listening…", tone: "info" }); return; }
+      wakeAt.current = 0; setAwaitingQ(false);
+      if (rest !== null) text = rest; // follow-up inside the waiting window
+    }
     const r = parseSpeech(text);
     if (r.kind === "command") {
       if (r.command === "clear") startOver();
       else if (r.command === "backspace") backspace();
       else if (r.command === "evaluate") runEval(undefined, { method: "voice", transcript: text });
-      else if (r.command === "stop") speechRef.current?.stop();
+      else if (r.command === "stop") { speechRef.current?.stop(); setArmed(false); }
       return;
     }
     if (r.kind === "error") { setStatus({ text: `${r.message}. Heard: “${r.raw}”`, tone: "warn" }); return; }
@@ -193,25 +202,27 @@ function VoiceCalc() {
     setJustEval(false);
     setExpr(next);
     setStatus(null);
-    runEval(next, { method: "voice", transcript: heard });
+    runEval(next, { method: "voice", transcript: direct ? text : heard });
     try { say(`${text} is ${formatNumber(evaluate(next, angleRef.current))}`); }
     catch (err) { say(err instanceof CalcError ? err.message : "Sorry, I couldn't calculate that"); }
   }, [startOver, backspace, runEval]);
 
-  // Hey Calcy is always on: start listening as soon as the page opens and keep it alive.
+  // The mic stays off until Calcy is woken: tap the mic (or press M) once to activate it.
   const speech = useSpeechRecognition(handleSpeech, lang);
   const speechRef = useRef(speech); speechRef.current = speech;
   useEffect(() => {
+    if (!armed) return;
     speechRef.current?.start();
     setStatus({ text: "Say “Hey Calcy, what is two plus four?”", tone: "info" });
     const id = setInterval(() => { const s = speechRef.current; if (s && s.state === "idle") s.start(); }, 3000);
     return () => clearInterval(id);
-  }, []);
+  }, [armed]);
 
   const toggleMic = useCallback(() => {
     const s = speechRef.current;
     if (s.state === "unsupported" || s.state === "denied") return;
-    if (s.state === "listening" || s.state === "processing") s.stop(); else s.start();
+    if (s.state === "listening" || s.state === "processing") { s.stop(); setArmed(false); }
+    else { setArmed(true); s.start(); }
   }, []);
 
   useEffect(() => {
@@ -228,10 +239,10 @@ function VoiceCalc() {
       else if (sciTok) { e.preventDefault(); input(sciTok); }
       else if (k === "d" || k === "D") { e.preventDefault(); setAngle((a) => { const n = a === "deg" ? "rad" : "deg"; setAnnounce(`Angle mode ${n}`); return n; }); }
       else if (k === "x" || k === "X") { e.preventDefault(); setSci((v) => !v); }
-      else if (k === "g" || k === "G") { e.preventDefault(); setTool("integral"); }
-      else if (k === "v" || k === "V") { e.preventDefault(); setTool("derivative"); }
-      else if (k === "k" || k === "K") { e.preventDefault(); setTool("matrix"); }
-      else if (k === "u" || k === "U") { e.preventDefault(); setTool("units"); }
+      else if (k === "g" || k === "G") { e.preventDefault(); setTool("integral"); setMenuSection("tools"); setMenuOpen(true); }
+      else if (k === "v" || k === "V") { e.preventDefault(); setTool("derivative"); setMenuSection("tools"); setMenuOpen(true); }
+      else if (k === "k" || k === "K") { e.preventDefault(); setTool("matrix"); setMenuSection("tools"); setMenuOpen(true); }
+      else if (k === "u" || k === "U") { e.preventDefault(); setTool("units"); setMenuSection("tools"); setMenuOpen(true); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -240,7 +251,7 @@ function VoiceCalc() {
   const len = result.length;
   const resultSize = len > 16 ? "text-3xl" : len > 11 ? "text-4xl" : len > 8 ? "text-5xl" : "text-6xl";
   const ms = speech.state;
-  const micLabel = { idle: "Start speaking", listening: "Listening...", processing: "Processing speech...", unsupported: "Voice not supported", denied: "Microphone blocked" }[ms];
+  const micLabel = { idle: "Mic off — tap to wake Calcy", listening: "Listening...", processing: "Processing speech...", unsupported: "Voice not supported", denied: "Microphone blocked" }[ms];
 
   type K = { label: React.ReactNode; aria: string; onClick: () => void; variant?: "op" | "fn" | "eq"; span?: boolean };
   const keys: K[] = [
@@ -335,6 +346,7 @@ function VoiceCalc() {
                 {ms === "unsupported" ? "Voice isn't supported here — the keypad works fully."
                   : ms === "denied" ? "Needs microphone permission — allow it in your browser."
                   : speech.error ? `Mic problem: ${speech.error}`
+                  : !armed ? "Mic is off — tap the mic or press M, then say “Hey Calcy”."
                   : awaitingQ ? "Waiting for your question…"
                   : ms === "listening" || ms === "processing" ? "Ready — say “Hey Calcy”" : "Starting the microphone…"}
               </div>
