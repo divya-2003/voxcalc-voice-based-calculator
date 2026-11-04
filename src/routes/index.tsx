@@ -66,6 +66,7 @@ function VoiceCalc() {
   const [menuSection, setMenuSection] = useState<MenuSection>("history");
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(armed); armedRef.current = armed;
+  const menuOpenRef = useRef(menuOpen); menuOpenRef.current = menuOpen;
   const [lang, setLang] = useState("en-US");
   const wakeAt = useRef(0);
   const [announce, setAnnounce] = useState("");
@@ -229,6 +230,7 @@ function VoiceCalc() {
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tgt.tagName) || tgt.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (menuOpenRef.current) return; // menu is open — keys shouldn't drive the calculator
       const k = e.key;
       const sciTok = SCI_SHORTCUTS[k];
       if (/^[0-9.]$/.test(k) || "+-*/^%()!".includes(k)) { e.preventDefault(); input(k); }
