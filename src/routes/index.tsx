@@ -278,13 +278,19 @@ function VoiceCalc() {
   return (
     <main className="voicecalc-page min-h-screen bg-background px-4 py-8 text-foreground">
       <div className="sr-only" aria-live="assertive" aria-atomic="true">{announce}</div>
-      <div className="mx-auto grid w-full max-w-md gap-6 lg:max-w-5xl lg:grid-cols-[minmax(0,28rem)_1fr]">
+      <div className="mx-auto w-full max-w-md">
        <div className="min-w-0 w-full">
         <div className={cn("calculator-core", sci && "calculator-core-scientific")}>
          <header className="calculator-header mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:flex sm:justify-between">
-           <div className="min-w-0">
+           <div className="flex min-w-0 items-start gap-2">
+            <button onClick={() => { setMenuSection("history"); setMenuOpen(true); }} aria-label="Open menu"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
             <h1 className="font-display text-3xl font-bold tracking-tight">VoiceCalc</h1>
             <p className="text-sm text-muted-foreground">Calculate by speaking or typing</p>
+          </div>
           </div>
            <div className="flex shrink-0 items-center gap-2">
              <span title={ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"} className={cn("voice-capability inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
@@ -292,10 +298,6 @@ function VoiceCalc() {
               <span className={cn("h-2 w-2 rounded-full", speech.supported && ms !== "denied" ? "bg-success" : "bg-destructive")} />
               {ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"}
             </span>
-            <button onClick={() => setHistoryOpen(true)} aria-label="Open history"
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden">
-              <History className="h-4 w-4" />
-            </button>
             {sync.userId ? (
               <button onClick={() => sync.signOut()} title={`Signed in${sync.name ? ` as ${sync.name}` : ""} · ${sync.state === "synced" ? "Synced" : sync.state === "syncing" ? "Syncing…" : "Sync problem"} · click to sign out`}
                 aria-label="Sign out"
