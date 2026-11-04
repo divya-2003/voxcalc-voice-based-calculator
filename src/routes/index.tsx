@@ -410,6 +410,7 @@ function VoiceCalc() {
         </section>
         </div>
       </div>
+      </div>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="flex w-[90vw] max-w-sm flex-col">
           <SheetTitle className="sr-only">VoiceCalc menu</SheetTitle>
