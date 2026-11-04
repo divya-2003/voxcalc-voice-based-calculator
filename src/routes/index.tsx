@@ -66,6 +66,7 @@ function VoiceCalc() {
   const [menuSection, setMenuSection] = useState<MenuSection>("history");
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(armed); armedRef.current = armed;
+  const menuOpenRef = useRef(menuOpen); menuOpenRef.current = menuOpen;
   const [lang, setLang] = useState("en-US");
   const wakeAt = useRef(0);
   const [announce, setAnnounce] = useState("");
@@ -229,6 +230,7 @@ function VoiceCalc() {
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tgt.tagName) || tgt.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (menuOpenRef.current) return; // menu is open — keys shouldn't drive the calculator
       const k = e.key;
       const sciTok = SCI_SHORTCUTS[k];
       if (/^[0-9.]$/.test(k) || "+-*/^%()!".includes(k)) { e.preventDefault(); input(k); }
@@ -278,13 +280,19 @@ function VoiceCalc() {
   return (
     <main className="voicecalc-page min-h-screen bg-background px-4 py-8 text-foreground">
       <div className="sr-only" aria-live="assertive" aria-atomic="true">{announce}</div>
-      <div className="mx-auto grid w-full max-w-md gap-6 lg:max-w-5xl lg:grid-cols-[minmax(0,28rem)_1fr]">
+      <div className="mx-auto w-full max-w-md">
        <div className="min-w-0 w-full">
         <div className={cn("calculator-core", sci && "calculator-core-scientific")}>
          <header className="calculator-header mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:flex sm:justify-between">
-           <div className="min-w-0">
+           <div className="flex min-w-0 items-start gap-2">
+            <button onClick={() => { setMenuSection("history"); setMenuOpen(true); }} aria-label="Open menu"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
             <h1 className="font-display text-3xl font-bold tracking-tight">VoiceCalc</h1>
             <p className="text-sm text-muted-foreground">Calculate by speaking or typing</p>
+          </div>
           </div>
            <div className="flex shrink-0 items-center gap-2">
              <span title={ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"} className={cn("voice-capability inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
@@ -292,10 +300,6 @@ function VoiceCalc() {
               <span className={cn("h-2 w-2 rounded-full", speech.supported && ms !== "denied" ? "bg-success" : "bg-destructive")} />
               {ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"}
             </span>
-            <button onClick={() => setHistoryOpen(true)} aria-label="Open history"
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden">
-              <History className="h-4 w-4" />
-            </button>
             {sync.userId ? (
               <button onClick={() => sync.signOut()} title={`Signed in${sync.name ? ` as ${sync.name}` : ""} · ${sync.state === "synced" ? "Synced" : sync.state === "syncing" ? "Syncing…" : "Sync problem"} · click to sign out`}
                 aria-label="Sign out"
@@ -407,31 +411,47 @@ function VoiceCalc() {
           ))}
         </section>
         </div>
-         <p className="mt-4 text-center text-xs text-muted-foreground">Keyboard: 0–9 + − * / ( ) ^ % ! · Enter · Backspace · Esc · M mic</p>
-        <p className="mt-1 text-center text-xs text-muted-foreground">Scientific: S sin · C cos · T tan · Shift+S/C/T inverse · L log · N ln · R √ · A |x| · Q x² · I 1/x · P π · E e · D deg/rad · X sci keys</p>
-        <p className="mt-1 text-center text-xs text-muted-foreground">Advanced: G integral · V derivative · K matrix · U units</p>
-        <div className="mt-6">
-          {tool ? <AdvancedTools tab={tool} onTab={setTool} onResult={(label, v) => { const val = formatNumber(v); setExpr(String(val)); setResult(val); setJustEval(true); setAnnounce(`Result: ${val}`); addHistory(makeRecord({ transcript: label, normalizedExpression: label, result: val, inputMethod: "manual" })); }} />
-            : <button onClick={() => setTool("integral")} className="w-full rounded-2xl border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Open advanced tools: integral, derivative, matrix, units</button>}
-        </div>
-        <div className="mt-6"><WordProblem lang={lang} angle={angle} pretty={pretty} currency={currency} onCurrencyChange={pickCurrency} onUse={(ex, text) => { setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} /></div>
-        <div className="mt-6"><CheatSheet onTry={handleSpeech} /></div>
-        <footer className="mt-6 flex gap-2 text-xs text-muted-foreground">
-          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
-          <p>Privacy: your history stays in this browser's local storage only. VoiceCalc doesn't record audio or send it to our servers — speech recognition uses your browser's built-in speech service.</p>
-        </footer>
       </div>
-      <aside aria-label="Calculation history" className="hidden lg:block">
-        <div className="sticky top-8 h-[calc(100vh-4rem)] rounded-2xl border border-border bg-card p-4">
-          <HistoryList items={history} pretty={pretty} onRecall={recall} onClear={clearHistory} persisted={persisted} />
-        </div>
-      </aside>
       </div>
-      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-        <SheetContent side="right" className="flex w-[85vw] max-w-sm flex-col">
-          <SheetTitle className="sr-only">Calculation history</SheetTitle>
-          <SheetDescription className="sr-only">Tap an entry to restore it</SheetDescription>
-          <div className="mt-6 min-h-0 flex-1"><HistoryList items={history} pretty={pretty} onRecall={recall} onClear={clearHistory} persisted={persisted} /></div>
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="flex w-[90vw] max-w-sm flex-col">
+          <SheetTitle className="sr-only">VoiceCalc menu</SheetTitle>
+          <SheetDescription className="sr-only">History, word problems, voice commands, advanced tools and help</SheetDescription>
+          <nav aria-label="Menu sections" className="mb-3 flex flex-wrap gap-1">
+            {MENU_SECTIONS.map(([id, label]) => (
+              <button key={id} onClick={() => setMenuSection(id)} aria-pressed={menuSection === id}
+                className={cn("rounded-md px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  menuSection === id ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground hover:bg-accent")}>
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {menuSection === "history" && <HistoryList items={history} pretty={pretty} onRecall={recall} onClear={clearHistory} persisted={persisted} />}
+            {menuSection === "word" && (
+              <WordProblem lang={lang} angle={angle} pretty={pretty} currency={currency} onCurrencyChange={pickCurrency}
+                onUse={(ex, text) => { setMenuOpen(false); setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} />
+            )}
+            {menuSection === "commands" && <CheatSheet onTry={(phrase) => handleSpeech(phrase, true)} />}
+            {menuSection === "tools" && (
+              <AdvancedTools tab={tool ?? "integral"} onTab={setTool} onResult={(label, v) => {
+                const val = formatNumber(v);
+                setMenuOpen(false); setExpr(String(val)); setResult(val); setJustEval(true); setAnnounce(`Result: ${val}`);
+                addHistory(makeRecord({ transcript: label, normalizedExpression: label, result: val, inputMethod: "manual" }));
+              }} />
+            )}
+            {menuSection === "help" && (
+              <div className="space-y-3 text-xs text-muted-foreground">
+                <p>Keyboard: 0–9 + − * / ( ) ^ % ! · Enter · Backspace · Esc · M mic</p>
+                <p>Scientific: S sin · C cos · T tan · Shift+S/C/T inverse · L log · N ln · R √ · A |x| · Q x² · I 1/x · P π · E e · D deg/rad · X sci keys</p>
+                <p>Advanced: G integral · V derivative · K matrix · U units</p>
+                <div className="flex gap-2 border-t border-border pt-3">
+                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
+                  <p>Privacy: your history stays in this browser's local storage unless you sign in to sync it. VoiceCalc doesn't record audio or send it to our servers — speech recognition uses your browser's built-in speech service.</p>
+                </div>
+              </div>
+            )}
+          </div>
         </SheetContent>
       </Sheet>
     </main>
