@@ -230,7 +230,7 @@ function VoiceCalc() {
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tgt.tagName) || tgt.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (menuOpenRef.current) return; // menu is open — keys shouldn't drive the calculator
+      if (menuOpenRef.current || document.querySelector("[role='dialog']")) return; // menu is open — keys shouldn't drive the calculator
       const k = e.key;
       const sciTok = SCI_SHORTCUTS[k];
       if (/^[0-9.]$/.test(k) || "+-*/^%()!".includes(k)) { e.preventDefault(); input(k); }
@@ -246,8 +246,9 @@ function VoiceCalc() {
       else if (k === "k" || k === "K") { e.preventDefault(); setTool("matrix"); setMenuSection("tools"); setMenuOpen(true); }
       else if (k === "u" || k === "U") { e.preventDefault(); setTool("units"); setMenuSection("tools"); setMenuOpen(true); }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Capture phase: runs before the menu's own Escape handling re-renders the app.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [input, runEval, backspace, clear, toggleMic]);
 
   const len = result.length;
