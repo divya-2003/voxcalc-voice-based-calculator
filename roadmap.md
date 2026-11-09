@@ -1,0 +1,4 @@
+- [ ] Stabilize wake-word recognition and keep phone voice status/transcript inside the calculator layout.
+- [ ] Add authenticated cross-device dated finance entries, screenshot extraction with user review, and day/month/year totals.
+- [ ] Add password recovery and a public recovery page; keep email confirmation enabled.
+- [ ] Verify public preview and available sync behavior; report account/session blockers and native locked-screen limits.
