@@ -14,6 +14,7 @@ import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/ev
 import { parseSpeech, extractWake } from "@/lib/calc/speech";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { CURRENCIES } from "@/lib/calc/currency";
+import { FinanceManager } from "@/components/calc/FinanceManager";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -32,8 +33,8 @@ export const Route = createFileRoute("/")({
 
 const SESSION_KEY = "voicecalc.session.v1";
 const CUR_KEY = "voicecalc.currency.v1";
-type MenuSection = "history" | "word" | "commands" | "tools" | "help";
-const MENU_SECTIONS: [MenuSection, string][] = [["history", "History"], ["word", "Word problem"], ["commands", "Voice commands"], ["tools", "Tools"], ["help", "Help"]];
+type MenuSection = "history" | "word" | "finance" | "commands" | "tools" | "help";
+const MENU_SECTIONS: [MenuSection, string][] = [["history", "History"], ["word", "Word problem"], ["finance", "Finance"], ["commands", "Voice commands"], ["tools", "Tools"], ["help", "Help"]];
 const SCI_SHORTCUTS: Record<string, string> = {
   s: "sin(", c: "cos(", t: "tan(", S: "asin(", C: "acos(", T: "atan(", l: "log(", L: "log(", n: "ln(", N: "ln(",
   r: "sqrt(", R: "sqrt(", a: "abs(", A: "abs(", q: "^2", Q: "^2", i: "^(-1)", I: "^(-1)", p: "pi", P: "pi", e: "e", E: "e",
@@ -208,15 +209,13 @@ function VoiceCalc() {
     catch (err) { say(err instanceof CalcError ? err.message : "Sorry, I couldn't calculate that"); }
   }, [startOver, backspace, runEval]);
 
-  // The mic stays off until Calcy is woken: tap the mic (or press M) once to activate it.
+  // The browser requires a user gesture before it can activate the microphone.
   const speech = useSpeechRecognition(handleSpeech, lang);
   const speechRef = useRef(speech); speechRef.current = speech;
   useEffect(() => {
     if (!armed) return;
     speechRef.current?.start();
     setStatus({ text: "Say “Hey Calcy, what is two plus four?”", tone: "info" });
-    const id = setInterval(() => { const s = speechRef.current; if (s && s.state === "idle") s.start(); }, 3000);
-    return () => clearInterval(id);
   }, [armed]);
 
   const toggleMic = useCallback(() => {
@@ -331,7 +330,7 @@ function VoiceCalc() {
         </section>
 
          <section aria-label="Voice input" className="calculator-voice mb-2 rounded-xl border border-border bg-card px-3 py-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:flex sm:flex-wrap">
             <div className="relative shrink-0">
               {ms === "listening" && <span className="absolute inset-0 animate-ping rounded-full motion-reduce:animate-none bg-listening/40" />}
               <button onClick={toggleMic} disabled={ms === "unsupported" || ms === "denied"} aria-label={micLabel}
@@ -343,7 +342,7 @@ function VoiceCalc() {
                 {ms === "unsupported" || ms === "denied" ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               </button>
             </div>
-            <div className="min-w-40 flex-1">
+            <div className="min-w-0 sm:min-w-40 sm:flex-1">
               <div className="text-xs font-medium">{micLabel}</div>
               <div role="status" className={cn("text-xs",
                 ms === "denied" || ms === "unsupported" || speech.error ? "text-destructive"
@@ -356,7 +355,7 @@ function VoiceCalc() {
                   : ms === "listening" || ms === "processing" ? "Ready — say “Hey Calcy”" : "Starting the microphone…"}
               </div>
             </div>
-            <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <label className="col-span-2 flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground sm:col-auto sm:ml-auto sm:justify-start">
               Language
               <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Speech recognition language"
                 className="rounded-md border border-border bg-background px-1.5 py-0.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -368,10 +367,10 @@ function VoiceCalc() {
               </select>
             </label>
           </div>
-          <div aria-label="Live transcript" className="mt-1.5 flex min-h-7 items-center overflow-hidden rounded-lg border border-border bg-background/50 px-2.5 py-1 text-xs">
-            {speech.interim ? <span className="truncate italic text-muted-foreground">{speech.interim}</span>
-              : speech.finalText ? <span className="truncate">“{speech.finalText}”</span>
-              : <span className="truncate text-muted-foreground">{ms === "unsupported" ? "Speech recognition unavailable — try Chrome or Edge." : "Try “Hey Calcy, what is two plus four?”"}</span>}
+          <div aria-label="Live transcript" className="mt-1.5 flex min-h-7 min-w-0 w-full items-center overflow-hidden rounded-lg border border-border bg-background/50 px-2.5 py-1 text-xs">
+            {speech.interim ? <span className="block min-w-0 truncate italic text-muted-foreground">{speech.interim}</span>
+              : speech.finalText ? <span className="block min-w-0 truncate">“{speech.finalText}”</span>
+              : <span className="block min-w-0 truncate text-muted-foreground">{ms === "unsupported" ? "Speech recognition unavailable — try Chrome or Edge." : "Try “Hey Calcy, what is two plus four?”"}</span>}
           </div>
         </section>
 
@@ -433,6 +432,7 @@ function VoiceCalc() {
               <WordProblem lang={lang} angle={angle} pretty={pretty} currency={currency} onCurrencyChange={pickCurrency}
                 onUse={(ex, text) => { setMenuOpen(false); setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} />
             )}
+            {menuSection === "finance" && <FinanceManager userId={sync.userId} />}
             {menuSection === "commands" && <CheatSheet onTry={(phrase) => handleSpeech(phrase, true)} />}
             {menuSection === "tools" && (
               <AdvancedTools tab={tool ?? "integral"} onTab={setTool} onResult={(label, v) => {

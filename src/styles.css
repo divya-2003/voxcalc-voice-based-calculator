@@ -194,10 +194,10 @@
   .calculator-display > [aria-live] { font-size: 36px; margin-top: 0; line-height: 1.15; }
   .calculator-display > [role="status"] { margin-top: 2px; }
   .calculator-voice { padding: 10px; border-radius: 8px; }
-  .calculator-voice > div:first-child { gap: 10px; }
+  .calculator-voice > div:first-child { gap: 8px 10px; }
   .calculator-voice > div:first-child > div:first-child { flex-shrink: 0; }
   .calculator-voice button { width: 40px; height: 40px; }
-  .calculator-voice [aria-label="Live transcript"] { margin-top: 6px; padding: 6px 8px; min-height: 30px; font-size: 11px; }
+  .calculator-voice [aria-label="Live transcript"] { margin-top: 0; padding: 6px 8px; min-height: 30px; font-size: 11px; }
   .calculator-toolbar { height: 30px; }
   .calculator-toolbar > button { padding: 4px 8px; font-size: 12px; }
   .calculator-keypad { flex: 6 1 0; min-height: 0; grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 6px; }

@@ -172,11 +172,11 @@ function closeParens(e: string): string {
 }
 
 // Wake phrase "Hey Calcy" (tolerates common speech-to-text spellings).
-const WAKE = /^(?:hey|hi|hello|okay|ok)?\s*(?:calcy|calci|calcie|calcee|kalki|kelsey|calc e|cal see|calsea|calky|calculator)\b[\s,]*/;
+const WAKE = /^(?:(?:hey|hi|hello|okay|ok)\s+)?(?:calcy|calci|calcie|calcee|kalki|kelsey|calc e|cal see|calsea|calky|calc|calculator)\b[\s,]*/;
 /** Returns the text after the wake phrase, or null if the wake phrase is absent. */
 export function extractWake(raw: string): string | null {
   const t = cleanText(raw).replace(/[,]/g, "");
   const m = t.match(WAKE);
-  if (!m || (!/^(hey|hi|hello|okay|ok)/.test(t) && !/^(calcy|calci|calcie)/.test(t))) return null;
+  if (!m) return null;
   return t.slice(m[0].length).trim();
 }
