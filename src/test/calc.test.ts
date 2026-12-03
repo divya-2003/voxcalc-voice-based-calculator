@@ -76,6 +76,8 @@ describe("scientific", () => {
 import { extractWake } from "@/lib/calc/speech";
 describe("wake phrase", () => {
   it("strips hey calcy", () => expect(extractWake("Hey, Calcy, what is two plus four?")).toBe("what is two plus four"));
+  it("recognizes the spoken hey calc variant", () => expect(extractWake("Hey Calc what is two plus four")).toBe("what is two plus four"));
+  it("recognizes Calcy without a greeting", () => expect(extractWake("Calcy, five plus three")).toBe("five plus three"));
   it("ignores speech without wake phrase", () => expect(extractWake("two plus four")).toBeNull());
   it("wake only", () => expect(extractWake("Hey Calcy")).toBe(""));
   it("full flow", () => expect(exp(extractWake("Hey Calcy what is two plus four")!)).toBe("2+4"));
