@@ -54,7 +54,6 @@ export async function extractFinanceFromImage(dataUrl: string, source: "receipt"
           },
         },
       },
-      store: false,
       reasoning: { effort: "low" },
     });
 

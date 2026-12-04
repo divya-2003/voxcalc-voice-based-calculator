@@ -47,7 +47,10 @@ export function useSpeechRecognition(onFinal: (text: string) => void, lang = "en
       let interimStr = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        const t = r[0].transcript.trim();
+        if (!r) continue;
+        const alternative = r[0];
+        if (!alternative) continue;
+        const t = alternative.transcript.trim();
         if (r.isFinal) {
           const now = Date.now();
           if (t && !(t === lastFinal.current.text && now - lastFinal.current.at < 1500)) {
