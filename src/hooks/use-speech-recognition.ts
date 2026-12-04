@@ -30,6 +30,8 @@ export function useSpeechRecognition(onFinal: (text: string) => void, lang = "en
   const lastFinal = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const onFinalRef = useRef(onFinal);
   onFinalRef.current = onFinal;
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const wantListening = useRef(false);
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export function useSpeechRecognition(onFinal: (text: string) => void, lang = "en
     const SR = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
     if (!SR) { setState("unsupported"); return; }
     const rec = new SR();
-    rec.lang = lang;
+    rec.lang = langRef.current;
     rec.continuous = true;
     rec.interimResults = true;
     rec.onstart = () => { started.current = true; setState("listening"); };
@@ -90,11 +92,12 @@ export function useSpeechRecognition(onFinal: (text: string) => void, lang = "en
       if (restartTimer.current) clearTimeout(restartTimer.current);
       try { rec.abort(); } catch { /* ignore */ }
     };
-  }, [lang]);
+  }, []);
 
   useEffect(() => {
     const rec = recRef.current;
     if (!rec) return;
+    langRef.current = lang;
     rec.lang = lang;
     if (wantListening.current && started.current) { try { rec.stop(); } catch { /* restarts via onend with new lang */ } }
   }, [lang]);

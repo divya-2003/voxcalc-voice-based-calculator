@@ -25,7 +25,7 @@ export function FinanceManager({ userId }: { userId: string | null }) {
   const [source, setSource] = useState<"receipt" | "statement">("statement");
   const [period, setPeriod] = useState<FinancePeriod>("month");
   const [periodDate, setPeriodDate] = useState(today);
-  const [form, setForm] = useState({ date: today(), direction: "debit" as const, amount: "", description: "" });
+  const [form, setForm] = useState<{ date: string; direction: "credit" | "debit"; amount: string; description: string }>({ date: today(), direction: "debit", amount: "", description: "" });
   const [loading, setLoading] = useState(false);
   const [reading, setReading] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
