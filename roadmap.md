@@ -1,4 +1,5 @@
 - [x] Stabilize wake-word recognition and keep phone voice status/transcript inside the calculator layout.
 - [x] Add authenticated cross-device dated finance entries, screenshot extraction with user review, and day/month/year totals.
 - [x] Add password recovery and a public recovery page; keep email confirmation enabled.
-- [ ] Verify account-to-account syncing with a real email account (no account exists yet); report native locked-screen limits.
+- [x] Verify typed history, spoken calculations, transcripts, and dated finance updates across two signed-in browsers using a temporary confirmed test account.
+- [ ] Build an Android/iPhone app that listens while locked — blocked because the current project is a web app; it needs a separate native app and platform signing/distribution.
