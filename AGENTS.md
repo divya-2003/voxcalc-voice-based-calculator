@@ -17,5 +17,6 @@
 - Cross-device sync is optional: localStorage stays the source while signed out; signed-in users merge local+cloud history (src/lib/sync, hooks/use-cloud-sync.ts) via RLS-scoped tables with realtime.
 - Calcy is activation-gated: the mic never starts on page load; the user wakes it once (tap mic or M), after which only wake-worded speech acts and answers are spoken back. Statuses (off, ready, waiting, mic errors) show in the compact voice bar.
 - The home page is the calculator only (header with hamburger, display, voice bar, toolbar, scientific keys, keypad). History, word problems, voice commands, advanced tools, keyboard help, and privacy all live in the hamburger menu's sections (menuSection state in src/routes/index.tsx); there is no desktop history side panel.
+- Keep sidebar tools as full-page views managed by the calculator route so they retain live calculator callbacks without duplicating calculator state.
 - Calculator preferences sync through calc_settings (SyncedSettings): dark, lang, angle, sci, and word-problem currency; word-problem currency state is owned by src/routes/index.tsx, not WordProblem or localStorage-only logic.
 - Dated finance records are user-owned in Lovable Cloud; screenshot extraction stays server-side and only reviewed entries persist, keeping account data private and editable.

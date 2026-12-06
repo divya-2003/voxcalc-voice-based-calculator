@@ -2,4 +2,7 @@
 - [x] Add authenticated cross-device dated finance entries, screenshot extraction with user review, and day/month/year totals.
 - [x] Add password recovery and a public recovery page; keep email confirmation enabled.
 - [x] Verify typed history, spoken calculations, transcripts, and dated finance updates across two signed-in browsers using a temporary confirmed test account.
+- [ ] Add an account page showing the signed-in email and sign-out, linked between theme and voice status.
+- [ ] Open each sidebar section as a full-page view instead of inside the sidebar.
+- [ ] Add camera capture and existing-photo upload to the word-problem solver.
 - [ ] Build an Android/iPhone app that listens while locked — blocked because the current project is a web app; it needs a separate native app and platform signing/distribution.

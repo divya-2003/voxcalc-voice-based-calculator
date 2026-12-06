@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Moon, Sun, Delete, ShieldCheck, RotateCcw, Cloud, CloudOff, Menu } from "lucide-react";
+import { ArrowLeft, Mic, MicOff, Moon, Sun, Delete, ShieldCheck, RotateCcw, Menu, UserRound } from "lucide-react";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
 import { uploadHistory, clearCloudHistory } from "@/lib/sync/cloud-sync";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,7 @@ function VoiceCalc() {
   const [persisted, setPersisted] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuSection, setMenuSection] = useState<MenuSection>("history");
+  const [pageSection, setPageSection] = useState<MenuSection | null>(null);
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(armed); armedRef.current = armed;
   const menuOpenRef = useRef(menuOpen); menuOpenRef.current = menuOpen;
@@ -117,6 +118,11 @@ function VoiceCalc() {
     if (userRef.current) clearCloudHistory(userRef.current).catch(() => {});
   }, []);
   const pickCurrency = useCallback((c: string) => { setCurrency(c); try { localStorage.setItem(CUR_KEY, c); } catch { /* ignore */ } }, []);
+  const openSection = useCallback((section: MenuSection) => {
+    setMenuSection(section);
+    setPageSection(section);
+    setMenuOpen(false);
+  }, []);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
@@ -141,7 +147,7 @@ function VoiceCalc() {
   const recall = useCallback((rec: HistoryRecord) => {
     setExpr(rec.normalizedExpression); setResult(rec.result); setJustEval(false);
     setStatus({ text: "Recalled from history", tone: "info" });
-    setMenuOpen(false);
+    setMenuOpen(false); setPageSection(null);
   }, []);
 
   const input = useCallback((tok: string) => {
@@ -229,7 +235,7 @@ function VoiceCalc() {
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tgt.tagName) || tgt.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (menuOpenRef.current || document.querySelector("[role='dialog']")) return; // menu is open — keys shouldn't drive the calculator
+      if (menuOpenRef.current || pageSection || document.querySelector("[role='dialog']")) return; // calculator shortcuts stay on the calculator page
       const k = e.key;
       const sciTok = SCI_SHORTCUTS[k];
       if (/^[0-9.]$/.test(k) || "+-*/^%()!".includes(k)) { e.preventDefault(); input(k); }
@@ -240,20 +246,21 @@ function VoiceCalc() {
       else if (sciTok) { e.preventDefault(); input(sciTok); }
       else if (k === "d" || k === "D") { e.preventDefault(); setAngle((a) => { const n = a === "deg" ? "rad" : "deg"; setAnnounce(`Angle mode ${n}`); return n; }); }
       else if (k === "x" || k === "X") { e.preventDefault(); setSci((v) => !v); }
-      else if (k === "g" || k === "G") { e.preventDefault(); setTool("integral"); setMenuSection("tools"); setMenuOpen(true); }
-      else if (k === "v" || k === "V") { e.preventDefault(); setTool("derivative"); setMenuSection("tools"); setMenuOpen(true); }
-      else if (k === "k" || k === "K") { e.preventDefault(); setTool("matrix"); setMenuSection("tools"); setMenuOpen(true); }
-      else if (k === "u" || k === "U") { e.preventDefault(); setTool("units"); setMenuSection("tools"); setMenuOpen(true); }
+      else if (k === "g" || k === "G") { e.preventDefault(); setTool("integral"); setMenuSection("tools"); setPageSection("tools"); }
+      else if (k === "v" || k === "V") { e.preventDefault(); setTool("derivative"); setMenuSection("tools"); setPageSection("tools"); }
+      else if (k === "k" || k === "K") { e.preventDefault(); setTool("matrix"); setMenuSection("tools"); setPageSection("tools"); }
+      else if (k === "u" || k === "U") { e.preventDefault(); setTool("units"); setMenuSection("tools"); setPageSection("tools"); }
     };
     // Capture phase: runs before the menu's own Escape handling re-renders the app.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [input, runEval, backspace, clear, toggleMic]);
+  }, [input, runEval, backspace, clear, toggleMic, pageSection]);
 
   const len = result.length;
   const resultSize = len > 16 ? "text-3xl" : len > 11 ? "text-4xl" : len > 8 ? "text-5xl" : "text-6xl";
   const ms = speech.state;
   const micLabel = { idle: "Mic off — tap to wake Calcy", listening: "Listening...", processing: "Processing speech...", unsupported: "Voice not supported", denied: "Microphone blocked" }[ms];
+  const activeSectionTitle = MENU_SECTIONS.find(([id]) => id === pageSection)?.[1] ?? "";
 
   type K = { label: React.ReactNode; aria: string; onClick: () => void; variant?: "op" | "fn" | "eq"; span?: boolean };
   const keys: K[] = [
@@ -278,45 +285,37 @@ function VoiceCalc() {
   ];
 
   return (
-    <main className="voicecalc-page min-h-screen bg-background px-4 py-8 text-foreground">
+    <main className={cn("min-h-svh bg-background text-foreground", pageSection === null && "voicecalc-page px-4 py-8")}>
       <div className="sr-only" aria-live="assertive" aria-atomic="true">{announce}</div>
+      {pageSection === null ? (
       <div className="mx-auto w-full max-w-md">
        <div className="min-w-0 w-full">
         <div className={cn("calculator-core", sci && "calculator-core-scientific")}>
          <header className="calculator-header mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:flex sm:justify-between">
            <div className="flex min-w-0 items-start gap-2">
-            <button onClick={() => { setMenuSection("history"); setMenuOpen(true); }} aria-label="Open menu"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Button type="button" variant="outline" size="icon" onClick={() => { setMenuSection("history"); setMenuOpen(true); }} aria-label="Open menu"
+              className="h-10 w-10 shrink-0 rounded-lg">
               <Menu className="h-5 w-5" />
-            </button>
+            </Button>
             <div className="min-w-0">
             <h1 className="font-display text-3xl font-bold tracking-tight">VoiceCalc</h1>
             <p className="text-sm text-muted-foreground">Calculate by speaking or typing</p>
           </div>
           </div>
            <div className="flex shrink-0 items-center gap-2">
+            <Button type="button" variant="outline" size="icon" onClick={() => setDark((d) => !d)} aria-label="Toggle theme" className="h-10 w-10 rounded-lg">
+              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+            <Button asChild type="button" variant="outline" size="sm" className="h-10 gap-1.5 rounded-lg px-2.5 text-xs">
+              <Link to="/account" aria-label="Account page" title={sync.userId ? "Account and sign-out options" : "Account and sign-in options"}>
+                <UserRound className="h-4 w-4" /><span className="hidden sm:inline">{sync.userId ? "Account" : "Sign in"}</span>
+              </Link>
+            </Button>
              <span title={ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"} className={cn("voice-capability inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
               speech.supported && ms !== "denied" ? "border-border text-muted-foreground" : "border-destructive/50 text-destructive")}>
               <span className={cn("h-2 w-2 rounded-full", speech.supported && ms !== "denied" ? "bg-success" : "bg-destructive")} />
               {ms === "unsupported" ? "Voice unavailable" : ms === "denied" ? "Mic blocked" : "Voice ready"}
             </span>
-            {sync.userId ? (
-              <button onClick={() => sync.signOut()} title={`Signed in${sync.name ? ` as ${sync.name}` : ""} · ${sync.state === "synced" ? "Synced" : sync.state === "syncing" ? "Syncing…" : "Sync problem"} · click to sign out`}
-                aria-label="Sign out"
-                className="flex h-10 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {sync.state === "error" ? <CloudOff className="h-4 w-4 text-destructive" /> : <Cloud className={cn("h-4 w-4", sync.state === "synced" ? "text-success" : "text-muted-foreground")} />}
-                <span className="hidden max-w-24 truncate sm:inline">{sync.name ?? "Account"}</span>
-              </button>
-            ) : (
-              <Link to="/auth" aria-label="Sign in to sync"
-                className="flex h-10 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <Cloud className="h-4 w-4" /><span className="hidden sm:inline">Sync</span>
-              </Link>
-            )}
-            <button onClick={() => setDark((d) => !d)} aria-label="Toggle theme"
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
           </div>
         </header>
 
@@ -413,36 +412,39 @@ function VoiceCalc() {
         </div>
       </div>
       </div>
-      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="flex w-[90vw] max-w-sm flex-col">
-          <SheetTitle className="sr-only">VoiceCalc menu</SheetTitle>
-          <SheetDescription className="sr-only">History, word problems, voice commands, advanced tools and help</SheetDescription>
-          <nav aria-label="Menu sections" className="mb-3 flex flex-wrap gap-1">
-            {MENU_SECTIONS.map(([id, label]) => (
-              <button key={id} onClick={() => setMenuSection(id)} aria-pressed={menuSection === id}
-                className={cn("rounded-md px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  menuSection === id ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground hover:bg-accent")}>
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {menuSection === "history" && <HistoryList items={history} pretty={pretty} onRecall={recall} onClear={clearHistory} persisted={persisted} />}
-            {menuSection === "word" && (
+      ) : (
+        <div className="min-h-svh bg-background">
+          <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <Button type="button" variant="outline" size="icon" onClick={() => setPageSection(null)} aria-label="Back to calculator" className="shrink-0">
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+              <div className="min-w-0">
+                <h1 className="truncate font-display text-xl font-bold">{activeSectionTitle}</h1>
+                <p className="text-xs text-muted-foreground">VoiceCalc</p>
+              </div>
+            </div>
+            <Button type="button" variant="outline" onClick={() => setMenuOpen(true)} className="shrink-0">
+              <Menu className="h-4 w-4" /> Sections
+            </Button>
+          </header>
+          <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-7">
+            {pageSection === "history" && <HistoryList items={history} pretty={pretty} onRecall={recall} onClear={clearHistory} persisted={persisted} />}
+            {pageSection === "word" && (
               <WordProblem lang={lang} angle={angle} pretty={pretty} currency={currency} onCurrencyChange={pickCurrency}
-                onUse={(ex, text) => { setMenuOpen(false); setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} />
+                onUse={(ex, text) => { setPageSection(null); setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} />
             )}
-            {menuSection === "finance" && <FinanceManager userId={sync.userId} />}
-            {menuSection === "commands" && <CheatSheet onTry={(phrase) => handleSpeech(phrase, true)} />}
-            {menuSection === "tools" && (
+            {pageSection === "finance" && <FinanceManager userId={sync.userId} />}
+            {pageSection === "commands" && <CheatSheet onTry={(phrase) => handleSpeech(phrase, true)} />}
+            {pageSection === "tools" && (
               <AdvancedTools tab={tool ?? "integral"} onTab={setTool} onResult={(label, v) => {
                 const val = formatNumber(v);
-                setMenuOpen(false); setExpr(String(val)); setResult(val); setJustEval(true); setAnnounce(`Result: ${val}`);
+                setPageSection(null); setExpr(String(val)); setResult(val); setJustEval(true); setAnnounce(`Result: ${val}`);
                 addHistory(makeRecord({ transcript: label, normalizedExpression: label, result: val, inputMethod: "manual" }));
               }} />
             )}
-            {menuSection === "help" && (
-              <div className="space-y-3 text-xs text-muted-foreground">
+            {pageSection === "help" && (
+              <div className="space-y-3 text-sm text-muted-foreground">
                 <p>Keyboard: 0–9 + − * / ( ) ^ % ! · Enter · Backspace · Esc · M mic</p>
                 <p>Scientific: S sin · C cos · T tan · Shift+S/C/T inverse · L log · N ln · R √ · A |x| · Q x² · I 1/x · P π · E e · D deg/rad · X sci keys</p>
                 <p>Advanced: G integral · V derivative · K matrix · U units</p>
@@ -453,6 +455,20 @@ function VoiceCalc() {
               </div>
             )}
           </div>
+        </div>
+      )}
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="flex w-[90vw] max-w-sm flex-col">
+          <SheetTitle className="sr-only">VoiceCalc menu</SheetTitle>
+          <SheetDescription className="sr-only">History, word problems, voice commands, advanced tools and help</SheetDescription>
+          <nav aria-label="Menu sections" className="flex flex-col gap-1 pt-6">
+            {MENU_SECTIONS.map(([id, label]) => (
+              <Button key={id} type="button" variant={menuSection === id ? "secondary" : "ghost"} aria-current={pageSection === id ? "page" : undefined}
+                onClick={() => openSection(id)} className="w-full justify-start">
+                {label}
+              </Button>
+            ))}
+          </nav>
         </SheetContent>
       </Sheet>
     </main>
