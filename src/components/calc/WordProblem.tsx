@@ -1,7 +1,14 @@
-import { useRef, useState } from "react";
-import { Camera, FileImage, Loader2, Mic, Sparkles, Square, Upload, X, Zap } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Camera, FileImage, Loader2, Mic, RefreshCw, Sparkles, Square, Upload, X, Zap } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { solveWordProblem } from "@/lib/ai/word-problem.functions";
 import { evaluate, formatNumber, CalcError, type AngleMode } from "@/lib/calc/evaluator";
 import { parseSpeech } from "@/lib/calc/speech";
@@ -20,12 +27,87 @@ export function WordProblem({ angle, pretty, onUse, lang, currency, onCurrencyCh
   const solve = useServerFn(solveWordProblem);
   const cameraPicker = useRef<HTMLInputElement>(null);
   const uploadPicker = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [text, setText] = useState("");
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [imageName, setImageName] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraFacing, setCameraFacing] = useState<"environment" | "user">("environment");
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [res, setRes] = useState<{ expression: string; steps: string[]; summary: string; value: string; instant: boolean; num: number } | null>(null);
+
+  const stopCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setCameraReady(false);
+  }, []);
+
+  useEffect(() => {
+    if (!cameraOpen) {
+      stopCamera();
+      return;
+    }
+    let cancelled = false;
+    setCameraError(null);
+    setCameraReady(false);
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError("Live camera isn't available in this browser. You can use the device camera picker instead.");
+      return;
+    }
+
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: cameraFacing },
+          audio: false,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+          if (!cancelled) setCameraReady(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setCameraError("Couldn't access your camera. Allow camera permission or use the picker below.");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      stopCamera();
+    };
+  }, [cameraOpen, cameraFacing, stopCamera]);
+
+  const capturePhoto = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    setImageDataUrl(dataUrl);
+    setImageName(`Camera photo (${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`);
+    setError(null);
+    setRes(null);
+    setCameraOpen(false);
+  };
 
   const onPhoto = async (file: File | undefined) => {
     if (!file) return;
@@ -96,28 +178,28 @@ export function WordProblem({ angle, pretty, onUse, lang, currency, onCurrencyCh
   const listening = mic.state === "listening" || mic.state === "processing";
 
   return (
-    <section aria-label="Word problem solver" className="rounded-2xl border border-border bg-card p-4">
+    <section aria-label="Word problem solver" className="rounded-2xl border border-border bg-card p-4 sm:p-6">
       <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-semibold"><Sparkles className="h-4 w-4 text-primary" /> Solve a word problem</h2>
-      <p className="mb-3 text-xs text-muted-foreground">Type, speak, take a photo, or upload a math question. Simple math is answered instantly; the calculator checks the result.</p>
-      <textarea value={listening && mic.interim ? mic.interim : text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={2000}
+      <p className="mb-3 text-xs text-muted-foreground">Type, speak, take a photo, or upload an existing photo of a math question. Simple math is answered instantly; the calculator checks the result.</p>
+      <textarea value={listening && mic.interim ? mic.interim : text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={2000}
         aria-label="Word problem"
         onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}
         placeholder="e.g. I bought 3 notebooks at ₹45 each and got 10% off. How much did I pay?"
         className="w-full resize-y rounded-lg border border-border bg-background p-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button type="button" onClick={() => void submit()} disabled={busy || (!text.trim() && !imageDataUrl)}>
           {busy ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Sparkles />} {busy ? "Solving…" : "Solve"}
         </Button>
         {mic.supported && (
-          <Button type="button" variant="outline" onClick={() => (listening ? mic.stop() : mic.start())} disabled={mic.state === "denied" || busy}
+          <Button type="button" variant="outline" onClick={() => (listening ? mic.stop() : void mic.start())} disabled={busy}
             aria-label={listening ? "Stop speaking word problem" : "Speak a word problem"}
             className={listening ? "border-transparent bg-listening text-listening-foreground hover:bg-listening/90" : ""}>
             {listening ? <Square /> : <Mic />} {listening ? "Listening…" : "Speak"}
           </Button>
         )}
-        <input ref={cameraPicker} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" aria-label="Take a photo of a math question" onChange={(event) => { void onPhoto(event.target.files?.[0]); }} />
+        <input ref={cameraPicker} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" aria-label="Capture a photo with device camera" onChange={(event) => { void onPhoto(event.target.files?.[0]); }} />
         <input ref={uploadPicker} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Upload an existing math question photo" onChange={(event) => { void onPhoto(event.target.files?.[0]); }} />
-        <Button type="button" variant="outline" onClick={() => cameraPicker.current?.click()} disabled={busy}>
+        <Button type="button" variant="outline" onClick={() => setCameraOpen(true)} disabled={busy}>
           <Camera /> Take photo
         </Button>
         <Button type="button" variant="outline" onClick={() => uploadPicker.current?.click()} disabled={busy}>
@@ -156,13 +238,65 @@ export function WordProblem({ angle, pretty, onUse, lang, currency, onCurrencyCh
             <div className="font-mono text-2xl font-semibold">= {currency !== "none" ? formatMoney(res.num, currency) : res.value}</div>
             {res.summary && <p className="mt-1 text-muted-foreground">{res.summary}</p>}
             {res.steps.length > 0 && <ol className="mt-2 list-decimal space-y-1 pl-5">{res.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
-            <button onClick={() => onUse(res.expression, text)}
+            <button onClick={() => onUse(res.expression, text.trim() || res.summary || "Photo math problem")}
               className="mt-3 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               Use in calculator{!res.instant && angle === "rad" ? " (switches to DEG)" : ""}
             </button>
           </div>
         )}
       </div>
+
+      <Dialog open={cameraOpen} onOpenChange={setCameraOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Take a photo</DialogTitle>
+            <DialogDescription>Frame the math question clearly, then tap Capture photo.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {cameraError ? (
+              <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+                <p>{cameraError}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" onClick={() => { setCameraOpen(false); cameraPicker.current?.click(); }}>
+                    <Camera /> Open device camera
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => { setCameraOpen(false); uploadPicker.current?.click(); }}>
+                    <Upload /> Upload photo
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-border bg-black">
+                  <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
+                  {!cameraReady && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-xs text-white">
+                      Starting camera…
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setCameraFacing((f) => (f === "environment" ? "user" : "environment"))}
+                  >
+                    <RefreshCw /> Switch camera
+                  </Button>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="ghost" onClick={() => setCameraOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button type="button" onClick={capturePhoto} disabled={!cameraReady}>
+                      <Camera /> Capture photo
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

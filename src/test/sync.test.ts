@@ -1,5 +1,20 @@
 import { describe, it, expect, vi } from "vitest";
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/integrations/firebase/client", () => ({
+  db: {},
+  auth: { currentUser: null },
+  OperationType: {
+    CREATE: "create",
+    UPDATE: "update",
+    DELETE: "delete",
+    LIST: "list",
+    GET: "get",
+    WRITE: "write",
+  },
+  handleFirestoreError: (err: unknown) => {
+    throw err;
+  },
+  sanitizeId: (raw: string) => raw.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 128),
+}));
 import { mergeHistory } from "@/lib/sync/cloud-sync";
 
 const r = (id: string, t: number) => ({ id, transcript: null, normalizedExpression: "1+1", result: "2", inputMethod: "manual" as const, timestamp: t });

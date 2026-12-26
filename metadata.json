@@ -1,0 +1,11 @@
+{
+  "name": "VoiceCalc",
+  "description": "Voice-activated smart calculator with Gemini word problem solving, receipt/statement extraction, and Firebase sync.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

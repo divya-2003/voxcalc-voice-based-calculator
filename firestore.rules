@@ -1,0 +1,239 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+    }
+
+    function isValidProfile(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.displayName is string
+        && data.displayName.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHistory(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.transcript is string
+        && data.transcript.size() <= 2000
+        && data.normalizedExpression is string
+        && data.normalizedExpression.size() >= 1
+        && data.normalizedExpression.size() <= 500
+        && data.result is string
+        && data.result.size() >= 1
+        && data.result.size() <= 120
+        && data.inputMethod in ['voice', 'manual']
+        && data.timestamp is number
+        && data.timestamp > 0
+        && data.timestamp <= 9999999999999
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.dark is bool
+        && data.lang is string
+        && data.lang.size() >= 2
+        && data.lang.size() <= 20
+        && data.lang.matches('^[a-zA-Z0-9\\-]+$')
+        && data.angle in ['deg', 'rad']
+        && data.sci is bool
+        && data.currency is string
+        && data.currency.size() >= 3
+        && data.currency.size() <= 10
+        && data.currency.matches('^(none|[A-Z]{3})$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFinanceTransaction(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.transaction_date is string
+        && data.transaction_date.size() == 10
+        && data.transaction_date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.direction in ['credit', 'debit']
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 1000000000000
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 240
+        && data.source in ['manual', 'receipt', 'statement']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll(['ownerId', 'displayName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      match /calc_history/{recordId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(recordId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && incoming().keys().hasAll([
+            'ownerId',
+            'transcript',
+            'normalizedExpression',
+            'result',
+            'inputMethod',
+            'timestamp',
+            'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId',
+            'transcript',
+            'normalizedExpression',
+            'result',
+            'inputMethod',
+            'timestamp',
+            'createdAt'
+          ])
+          && isValidHistory(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidHistory(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'transcript',
+            'normalizedExpression',
+            'result',
+            'inputMethod',
+            'timestamp'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(recordId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /calc_settings/{settingId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && settingId == 'prefs'
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && settingId == 'prefs'
+          && incoming().keys().hasAll(['ownerId', 'dark', 'lang', 'angle', 'sci', 'currency', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'dark', 'lang', 'angle', 'sci', 'currency', 'updatedAt'])
+          && isValidSettings(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && settingId == 'prefs'
+          && isValidSettings(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'dark',
+            'lang',
+            'angle',
+            'sci',
+            'currency',
+            'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && settingId == 'prefs'
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /finance_transactions/{transactionId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(transactionId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && incoming().keys().hasAll([
+            'ownerId',
+            'transaction_date',
+            'direction',
+            'amount',
+            'description',
+            'source',
+            'createdAt',
+            'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId',
+            'transaction_date',
+            'direction',
+            'amount',
+            'description',
+            'source',
+            'createdAt',
+            'updatedAt'
+          ])
+          && isValidFinanceTransaction(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidFinanceTransaction(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'transaction_date',
+            'direction',
+            'amount',
+            'description',
+            'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(transactionId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

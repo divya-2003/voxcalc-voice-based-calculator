@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Mic, MicOff, Moon, Sun, Delete, ShieldCheck, RotateCcw, Menu, UserRound } from "lucide-react";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
@@ -18,6 +18,20 @@ import { FinanceManager } from "@/components/calc/FinanceManager";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { section?: MenuSection } => {
+    const raw = search["section"];
+    if (
+      raw === "history" ||
+      raw === "word" ||
+      raw === "finance" ||
+      raw === "commands" ||
+      raw === "tools" ||
+      raw === "help"
+    ) {
+      return { section: raw };
+    }
+    return {};
+  },
   head: () => ({
     meta: [
       { title: "VoiceCalc — Calculate by speaking or typing" },
@@ -63,9 +77,14 @@ function VoiceCalc() {
   const justEvalRef = useRef(justEval); justEvalRef.current = justEval;
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [persisted, setPersisted] = useState(true);
+  const navigate = useNavigate({ from: Route.fullPath });
+  const { section: routeSection } = Route.useSearch();
+  const pageSection = routeSection ?? null;
+  const setPageSection = useCallback((section: MenuSection | null) => {
+    void navigate({ search: section ? { section } : {} });
+  }, [navigate]);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuSection, setMenuSection] = useState<MenuSection>("history");
-  const [pageSection, setPageSection] = useState<MenuSection | null>(null);
+  const [menuSection, setMenuSection] = useState<MenuSection>(pageSection ?? "history");
   const [armed, setArmed] = useState(false);
   const armedRef = useRef(armed); armedRef.current = armed;
   const menuOpenRef = useRef(menuOpen); menuOpenRef.current = menuOpen;
@@ -122,7 +141,11 @@ function VoiceCalc() {
     setMenuSection(section);
     setPageSection(section);
     setMenuOpen(false);
-  }, []);
+  }, [setPageSection]);
+
+  useEffect(() => {
+    if (pageSection) setMenuSection(pageSection);
+  }, [pageSection]);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
@@ -148,7 +171,7 @@ function VoiceCalc() {
     setExpr(rec.normalizedExpression); setResult(rec.result); setJustEval(false);
     setStatus({ text: "Recalled from history", tone: "info" });
     setMenuOpen(false); setPageSection(null);
-  }, []);
+  }, [setPageSection]);
 
   const input = useCallback((tok: string) => {
     setStatus(null);
@@ -219,16 +242,25 @@ function VoiceCalc() {
   const speech = useSpeechRecognition(handleSpeech, lang);
   const speechRef = useRef(speech); speechRef.current = speech;
   useEffect(() => {
-    if (!armed) return;
-    speechRef.current?.start();
-    setStatus({ text: "Say “Hey Calcy, what is two plus four?”", tone: "info" });
-  }, [armed]);
+    if (speech.state === "denied") setArmed(false);
+  }, [speech.state]);
 
   const toggleMic = useCallback(() => {
     const s = speechRef.current;
-    if (s.state === "unsupported" || s.state === "denied") return;
-    if (s.state === "listening" || s.state === "processing") { s.stop(); setArmed(false); }
-    else { setArmed(true); s.start(); }
+    if (s.state === "unsupported") return;
+    if (s.state === "listening" || s.state === "processing") {
+      s.stop();
+      setArmed(false);
+      return;
+    }
+    void s.start().then((ok) => {
+      if (ok) {
+        setArmed(true);
+        setStatus({ text: "Say “Hey Calcy, what is two plus four?”", tone: "info" });
+      } else {
+        setArmed(false);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -254,12 +286,12 @@ function VoiceCalc() {
     // Capture phase: runs before the menu's own Escape handling re-renders the app.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [input, runEval, backspace, clear, toggleMic, pageSection]);
+  }, [input, runEval, backspace, clear, toggleMic, pageSection, setPageSection]);
 
   const len = result.length;
   const resultSize = len > 16 ? "text-3xl" : len > 11 ? "text-4xl" : len > 8 ? "text-5xl" : "text-6xl";
   const ms = speech.state;
-  const micLabel = { idle: "Mic off — tap to wake Calcy", listening: "Listening...", processing: "Processing speech...", unsupported: "Voice not supported", denied: "Microphone blocked" }[ms];
+  const micLabel = { idle: "Mic off — tap to wake Calcy", listening: "Listening...", processing: "Processing speech...", unsupported: "Voice not supported", denied: "Microphone blocked — tap to allow access" }[ms];
   const activeSectionTitle = MENU_SECTIONS.find(([id]) => id === pageSection)?.[1] ?? "";
 
   type K = { label: React.ReactNode; aria: string; onClick: () => void; variant?: "op" | "fn" | "eq"; span?: boolean };
@@ -306,7 +338,7 @@ function VoiceCalc() {
             <Button type="button" variant="outline" size="icon" onClick={() => setDark((d) => !d)} aria-label="Toggle theme" className="h-10 w-10 rounded-lg">
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
-            <Button asChild type="button" variant="outline" size="sm" className="h-10 gap-1.5 rounded-lg px-2.5 text-xs">
+            <Button asChild variant="outline" size="sm" className="h-10 gap-1.5 rounded-lg px-2.5 text-xs">
               <Link to="/account" aria-label="Account page" title={sync.userId ? "Account and sign-out options" : "Account and sign-in options"}>
                 <UserRound className="h-4 w-4" /><span className="hidden sm:inline">{sync.userId ? "Account" : "Sign in"}</span>
               </Link>
@@ -332,11 +364,12 @@ function VoiceCalc() {
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:flex sm:flex-wrap">
             <div className="relative shrink-0">
               {ms === "listening" && <span className="absolute inset-0 animate-ping rounded-full motion-reduce:animate-none bg-listening/40" />}
-              <button onClick={toggleMic} disabled={ms === "unsupported" || ms === "denied"} aria-label={micLabel}
+              <button onClick={toggleMic} disabled={ms === "unsupported"} aria-label={micLabel}
                 className={cn("relative flex h-10 w-10 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95",
                   ms === "listening" ? "bg-listening text-listening-foreground ring-2 ring-listening/30"
                     : ms === "processing" ? "animate-pulse motion-reduce:animate-none bg-warning text-background"
                     : ms === "idle" ? "bg-primary text-primary-foreground hover:opacity-90"
+                    : ms === "denied" ? "border border-destructive/50 bg-destructive/15 text-destructive hover:bg-destructive/25"
                     : "cursor-not-allowed bg-muted text-muted-foreground")}>
                 {ms === "unsupported" || ms === "denied" ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               </button>
@@ -347,8 +380,8 @@ function VoiceCalc() {
                 ms === "denied" || ms === "unsupported" || speech.error ? "text-destructive"
                   : awaitingQ ? "text-warning" : ms === "listening" || ms === "processing" ? "text-success" : "text-muted-foreground")}>
                 {ms === "unsupported" ? "Voice isn't supported here — the keypad works fully."
-                  : ms === "denied" ? "Needs microphone permission — allow it in your browser."
-                  : speech.error ? `Mic problem: ${speech.error}`
+                  : speech.error ? speech.error
+                  : ms === "denied" ? "Needs microphone permission — allow Microphone in your browser or preview settings, then tap the mic."
                   : !armed ? "Mic is off — tap the mic or press M, then say “Hey Calcy”."
                   : awaitingQ ? "Waiting for your question…"
                   : ms === "listening" || ms === "processing" ? "Ready — say “Hey Calcy”" : "Starting the microphone…"}
@@ -413,8 +446,8 @@ function VoiceCalc() {
       </div>
       </div>
       ) : (
-        <div className="min-h-svh bg-background">
-          <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+        <div className="flex min-h-svh w-full flex-col bg-background">
+          <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur-sm sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <Button type="button" variant="outline" size="icon" onClick={() => setPageSection(null)} aria-label="Back to calculator" className="shrink-0">
                 <ArrowLeft className="h-4 w-4" />
@@ -428,14 +461,14 @@ function VoiceCalc() {
               <Menu className="h-4 w-4" /> Sections
             </Button>
           </header>
-          <div className="mx-auto w-full max-w-3xl px-4 py-5 sm:px-6 sm:py-7">
+          <div className="mx-auto w-full max-w-4xl flex-1 px-4 py-5 sm:px-8 sm:py-7">
             {pageSection === "history" && <HistoryList items={history} pretty={pretty} onRecall={recall} onClear={clearHistory} persisted={persisted} />}
             {pageSection === "word" && (
               <WordProblem lang={lang} angle={angle} pretty={pretty} currency={currency} onCurrencyChange={pickCurrency}
                 onUse={(ex, text) => { setPageSection(null); setAngle("deg"); angleRef.current = "deg"; runEval(ex, { method: "manual", transcript: text }); }} />
             )}
             {pageSection === "finance" && <FinanceManager userId={sync.userId} />}
-            {pageSection === "commands" && <CheatSheet onTry={(phrase) => handleSpeech(phrase, true)} />}
+            {pageSection === "commands" && <CheatSheet onTry={(phrase) => { setPageSection(null); handleSpeech(phrase, true); }} />}
             {pageSection === "tools" && (
               <AdvancedTools tab={tool ?? "integral"} onTab={setTool} onResult={(label, v) => {
                 const val = formatNumber(v);

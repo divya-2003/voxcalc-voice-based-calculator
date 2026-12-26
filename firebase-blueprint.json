@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private profile preferences for a signed-in VoiceCalc user (no email or contact PII stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display name shown in the signed-in account header.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "createdAt", "updatedAt"]
+    },
+    "CalcHistoryRecord": {
+      "title": "Calculation History Record",
+      "description": "A single voice or manual calculation synced for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the record owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "transcript": {
+          "type": "string",
+          "description": "Spoken phrase or word problem text, or empty string when manual.",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "normalizedExpression": {
+          "type": "string",
+          "description": "Normalized calculator expression.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "result": {
+          "type": "string",
+          "description": "Formatted calculation result string.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "inputMethod": {
+          "type": "string",
+          "enum": ["voice", "manual"],
+          "description": "Whether the calculation came from voice or manual input."
+        },
+        "timestamp": {
+          "type": "number",
+          "description": "Unix epoch milliseconds used to order calculation history."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was saved."
+        }
+      },
+      "required": [
+        "ownerId",
+        "transcript",
+        "normalizedExpression",
+        "result",
+        "inputMethod",
+        "timestamp",
+        "createdAt"
+      ]
+    },
+    "CalcSettings": {
+      "title": "Calculator Settings",
+      "description": "Synced calculator preferences for a single user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the settings owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dark": {
+          "type": "boolean",
+          "description": "Whether dark mode is enabled."
+        },
+        "lang": {
+          "type": "string",
+          "description": "Speech recognition BCP-47 language tag.",
+          "minLength": 2,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "angle": {
+          "type": "string",
+          "enum": ["deg", "rad"],
+          "description": "Trigonometric angle mode."
+        },
+        "sci": {
+          "type": "boolean",
+          "description": "Whether scientific keys are expanded."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Selected currency code or 'none'.",
+          "minLength": 3,
+          "maxLength": 10,
+          "pattern": "^(none|[A-Z]{3})$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated."
+        }
+      },
+      "required": ["ownerId", "dark", "lang", "angle", "sci", "currency", "updatedAt"]
+    },
+    "FinanceTransaction": {
+      "title": "Finance Transaction",
+      "description": "A user-owned dated credit or debit entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the transaction owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "transaction_date": {
+          "type": "string",
+          "description": "Exact ISO calendar date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["credit", "debit"],
+          "description": "Whether the amount was received (credit) or paid (debit)."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive monetary amount."
+        },
+        "description": {
+          "type": "string",
+          "description": "Short transaction description.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "receipt", "statement"],
+          "description": "Origin of the reviewed transaction entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "transaction_date",
+        "direction",
+        "amount",
+        "description",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User-owned profile document (displayName only; email stays in Firebase Auth)."
+    },
+    "/users/{userId}/calc_history/{recordId}": {
+      "schema": { "$ref": "#/entities/CalcHistoryRecord" },
+      "description": "User-owned calculation history records synced across devices."
+    },
+    "/users/{userId}/calc_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CalcSettings" },
+      "description": "User-owned calculator preference document (ID 'prefs')."
+    },
+    "/users/{userId}/finance_transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "User-owned dated credit and debit finance records."
+    }
+  }
+}
