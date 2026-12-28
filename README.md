@@ -1,102 +1,91 @@
-# VoiceCalc — Voice-Activated Smart Calculator
+# VoxCalc — Voice-Activated Smart Calculator
 
-VoiceCalc is a web-based calculator designed to let users enter mathematical expressions by speaking or typing. It combines voice input with a traditional keypad and keeps a calculation history for convenient recall.
+VoxCalc is a responsive, voice-first calculator built with React and TypeScript. It combines a traditional calculator with speech input, a safe expression parser, calculation history, optional account-based sync, and additional tools for math, word problems, and finance.
 
-**Live app:** [voxcalc.lovable.app](https://voxcalc.lovable.app)
+**Try the live app:** https://voxcalc.lovable.app
 
-## Features
+## Highlights
 
-- **Voice input:** Speak mathematical expressions when browser speech recognition is supported and microphone permission is granted.
-- **Typed calculations:** Enter expressions using the on-screen keypad or keyboard.
-- **Speech commands:** Use supported voice commands for actions such as evaluating an expression, clearing the input, backspacing, or stopping voice input.
-- **Calculation history:** Review and recall previous calculations.
-- **Account and sync integration:** The project includes authentication and Supabase-backed history-sync integration.
-- **Additional sections:** The interface includes sections for word problems, finance, voice commands, tools, and help.
-- **Responsive web interface:** Built with React and TypeScript.
+- **Voice-first calculations:** Speak expressions using browser speech recognition where supported. The microphone is user-activated; browser/device permissions and compatibility affect availability.
+- **Keyboard and keypad input:** Enter calculations by voice, keyboard, or on-screen keys.
+- **Safe math evaluation:** Uses a dedicated expression parser rather than JavaScript `eval` or `new Function`.
+- **Calculation history:** Review and reuse previous calculations.
+- **Optional cross-device sync:** Signed-in users can sync history and calculator preferences; local history remains available when signed out.
+- **Math tools:** Includes utilities for symbolic math, matrices, and unit conversion.
+- **Word-problem assistance:** Deterministic parsing handles supported arithmetic and shopping-style problems first; AI assistance is available for cases that need it.
+- **Finance tools:** Includes finance-related workflows and extraction features.
+- **Responsive interface:** Designed for desktop and mobile layouts.
 
-> Voice recognition availability depends on the browser, device, and microphone permissions. Exact behavior may vary by environment.
+## Live app and technology
 
-## Tech stack
-
-- React and TypeScript
-- Vite with TanStack Start / Router
-- Tailwind CSS and shadcn/Radix UI components
-- Supabase client integration
-- Vitest and ESLint for testing and code quality
+The app is built with React, TypeScript, Vite, TanStack Start/Router, Tailwind CSS, and Radix/shadcn-style UI components. It uses a safe in-project calculator parser, browser speech capabilities, and integrations for authentication/cloud sync and server-side Gemini AI features.
 
 ## Run locally
 
-### Requirements
+### Prerequisites
 
-- Node.js (a current LTS version is recommended)
-- npm or Bun
+- Node.js LTS
+- npm (or Bun)
 
 ### Setup
 
-1. Clone this repository:
+```bash
+git clone https://github.com/divya-2003/voxcalc-voice-based-calculator.git
+cd voxcalc-voice-based-calculator
+npm install
+```
 
-   ```bash
-   git clone https://github.com/divya-2003/voxcalc.git
-   cd voxcalc
-   ```
+Create a local `.env` file based on `.env.example` and configure the secrets required by the features you want to run. At minimum, server-side AI features that use Gemini require `GEMINI_API_KEY`. Configure any authentication/cloud services according to the project's integration settings. **Never commit your real `.env` file.**
 
-2. Install dependencies:
+Start the development server:
 
-   ```bash
-   npm install
-   ```
+```bash
+npm run dev
+```
 
-   Or, if you use Bun:
+The development script uses port 3000 by default.
 
-   ```bash
-   bun install
-   ```
-
-3. Create a local `.env` file using `.env.example` as a reference and fill in the appropriate Supabase project configuration. Do not commit `.env`.
-
-4. Start the development server:
-
-   ```bash
-   npm run dev
-   ```
-
-   Or use `bun run dev` with Bun.
-
-## Available scripts
+## Useful commands
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start the development server |
-| `npm run build` | Build the application |
-| `npm run preview` | Preview the production build |
+| `npm run build` | Build the production app |
+| `npm run preview` | Preview the built app |
 | `npm run lint` | Run ESLint |
 | `npm run test` | Run the test suite |
+| `npm run test:watch` | Run tests in watch mode |
 
-## Environment configuration
+## Project layout
 
-See [`.env.example`](./.env.example) for the required variable names. Use your own project values. Client-side Supabase publishable keys are intended for browser use, but access must still be secured with appropriate Supabase Row Level Security policies. Never put service-role keys, private API keys, passwords, or other privileged credentials in client-side variables or a public repository.
-
-## Project structure
-
-- `src/routes/` — application pages and routing
-- `src/components/` — reusable UI components
-- `src/hooks/` — React hooks, including speech recognition
-- `src/lib/` — calculation, speech parsing, history, and sync utilities
-- `public/` — app icons and web app metadata
-- `supabase/` — Supabase-related project configuration
+- `src/routes/` — route-level pages and calculator views
+- `src/components/` — reusable interface components
+- `src/hooks/` — reusable hooks, including speech recognition and cloud sync
+- `src/lib/calc/` — expression parsing, speech parsing, history, symbolic math, matrix, unit, and conversion utilities
+- `src/lib/ai/` — server-side AI and word-problem workflows
+- `src/integrations/` — authentication and cloud-service integrations
+- `public/` — static assets and app metadata
+- `supabase/` — project configuration where applicable
 
 ## Security and privacy
 
-- Keep local environment files and credentials out of version control.
-- Review Supabase Row Level Security policies before enabling public use.
-- Do not store sensitive information in calculation history unless the application is designed to protect it appropriately.
-- Check dependencies and run tests before deploying changes.
+- Keep API keys, tokens, passwords, and local environment files out of Git.
+- Gemini calls should use the server-side `GEMINI_API_KEY`; do not expose this secret through client-side `VITE_*` variables.
+- Review authentication rules, row-level/user-scoped access controls, and cloud-sync policies before deployment.
+- Treat calculation history and finance records as potentially sensitive. Collect and retain only what the app needs.
+- The calculator parser is intentionally separate from JavaScript execution; preserve this design and do not replace it with `eval` or `new Function`.
+- Run the test suite and lint checks before publishing changes.
+- See [SECURITY.md](./SECURITY.md) for responsible disclosure guidance.
+
+## Current limitations
+
+Speech recognition support varies by browser and device. AI-powered features require valid server-side configuration and may be subject to provider quotas or availability. Authentication, cloud sync, and AI features may need deployment-specific configuration when running the project outside its hosted environment.
 
 ## Author
 
-**Divya Sai**  
-Portfolio project — voice interaction, frontend development, and application integration.
+**Makineni Divya Sai**  
+Portfolio project focused on voice interaction, frontend engineering, safe calculation logic, and application integration.
 
-## Built with Lovable
+## Credits
 
-This project was initially built with [Lovable](https://lovable.dev). The live project can be explored at [voxcalc.lovable.app](https://voxcalc.lovable.app).
+This project is developed with [Lovable](https://lovable.dev).
